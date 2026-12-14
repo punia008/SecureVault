@@ -58,9 +58,20 @@ wait_for() { # wait_for <seconds> <command>
 rc() { sh_ "$* >/dev/null 2>&1; echo rc=\$?" | sed -n 's/^rc=//p' | tail -1; }
 user_state() { sh_ dumpsys user | awk -v u="UserInfo{$VAULT:" 'index($0,u){f=1} f&&/State:/{print $2; exit}'; }
 restrictions() { sh_ dumpsys user | awk -v u="UserInfo{$VAULT:" 'index($0,u){f=1} f&&/Effective restrictions:/{r=1;next} r&&/^ *no_/{print $1} r&&!/^ *no_/{if(r)exit}'; }
-vpn_connected() { sh_ dumpsys connectivity | grep CONNECTED | grep -qE "VPN:${PKG}([^.[:alnum:]_]|\$)"; }
+# A VPN's line lists the apps it covers ("Uids: <{1000000-1099999}>" = all of user 10): the same on
+# Android 11-16. (Owner names like "VPN:<package>" only appear from Android 15.)
 # The vault's own Shield (both copies have the same package name, so look at whose apps the VPN covers).
-vault_vpn() { sh_ dumpsys connectivity | grep -qF "Uids: <{${VAULT}00000-${VAULT}99999}>"; }
+vault_vpn() { sh_ dumpsys connectivity | grep NetworkAgentInfo | grep -qF "Uids: <{${VAULT}00000-${VAULT}99999}>"; }
+# Phone Shield: our VPN for the personal side covers user 0 and is owned by our app's personal copy.
+personal_vpn() {
+  local uid; uid="$(sh_ pm list packages -U --user 0 "$PKG" | grep "package:$PKG " | grep -oE 'uid:[0-9]+' | cut -d: -f2)"
+  sh_ dumpsys connectivity | grep NetworkAgentInfo | grep -F "Uids: <{0-99999}>" \
+    | grep -qE "OwnerUid: ${uid:-none}([^0-9]|\$)|VPN:${PKG}([^.[:alnum:]_]|\$)"
+}
+# tcp <host> <port> <seconds> [-6]: prints 0 if the test app in the vault can open a TCP connection,
+# else 1. Android 11-14's nc has no -z, so it connects with stdin closed: a refused or blocked
+# connection fails within <seconds>; an open one stays up until timeout stops it (exit 124).
+tcp() { sh_ "$R sh /data/local/tmp/sv-tcp.sh $1 $2 $3 ${4:-}" | grep -q '^open' && echo 0 || echo 1; }
 vault_home() { sh_ am start --user "$VAULT" -f 0x10008000 -n "$PKG/com.securevault.app.MainActivity" >/dev/null; sleep 3; }
 release_from_home() { vault_home; tap_text "It was a mistake: release" exact; }
 notified() { sh_ dumpsys notification --noredact | grep -qF "$1"; }
@@ -129,7 +140,7 @@ cleanup() {
     fi
     [ $CLIENT_WAS_THERE -eq 0 ] && sh_ pm uninstall "$CLIENT" >/dev/null
   fi
-  sh_ rm -f /data/local/tmp/sv-http.sh /data/local/tmp/sv-dns.sh /sdcard/sv-ui.xml >/dev/null
+  sh_ rm -f /data/local/tmp/sv-http.sh /data/local/tmp/sv-dns.sh /data/local/tmp/sv-tcp.sh /sdcard/sv-ui.xml >/dev/null
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -202,7 +213,9 @@ else # Android 11: the old quality rule (NUMERIC_COMPLEX, 0x30000)
   check "vault PIN must be MEDIUM or stronger" "printf '%s' \"\$DPM\" | grep -q 'passwordQuality=0x30000'"
 fi
 check "no accessibility services allowed" "printf '%s' \"\$DPM\" | grep -q 'permittedAccessibilityServices=\[\]'"
-if [ "${SDK_INT:-0}" -ge 34 ]; then
+if [ "${SDK_INT:-0}" -eq 34 ]; then
+  echo "  note: Android 14 doesn't show the keyboard rule in dumpsys (it moved to a store dumpsys doesn't print); not checked"
+elif [ "${SDK_INT:-0}" -ge 35 ]; then
   check "only the phone's own keyboards allowed" "policy_value permittedInputMethods | grep -qF '{ [] }'" "policy: $(policy_value permittedInputMethods)"
 else
   check "only the phone's own keyboards allowed" "printf '%s' \"\$DPM\" | grep -q 'permittedInputMethods=\[\]'"
@@ -213,7 +226,7 @@ fi
 check "downloaded notification readers can't see vault notifications" \
   "printf '%s' \"\$DPM\" | grep -q 'permittedNotificationListeners=\[\]'"
 # Android 15+ policy engine: "screenCaptureDisabled"; older per-admin lines: "disableScreenCapture=true".
-check "screenshots blocked" "printf '%s' \"\$DPM\" | grep -qE 'screenCaptureDisabled|disableScreenCapture=true'"
+check "screenshots blocked" "printf '%s' \"\$DPM\" | grep -qE 'screenCaptureDisabled|disableScreenCapture=true|Screen capture disallowed users: \[([0-9]+, )*$VAULT[],]'"
 check "no Bluetooth contact sharing" "printf '%s' \"\$DPM\" | grep -q 'disableBluetoothContactSharing=true'"
 check "no apps may talk across profiles" "printf '%s' \"\$DPM\" | grep -q 'mCrossProfilePackages=\[\]'"
 check "add-to-vault screen enabled only in vault" \
@@ -225,8 +238,8 @@ echo "== Hostile input"
 # Positive control first: a valid name must open the confirm dialog, or the next check proves nothing.
 sh_ am start --user 0 -a "$PKG.action.ADD_TO_VAULT" --es com.securevault.app.extra.PKG com.android.settings >/dev/null
 check "valid request opens the confirm dialog in the vault" \
-  "wait_for 20 \"sh_ dumpsys activity activities | grep topResumedActivity | grep -qE 'u$VAULT $PKG/(com\\.securevault\\.app)?\\.vault\\.AddToVaultActivity'\""
-add_dialog_gone() { ! sh_ dumpsys activity activities | grep topResumedActivity | grep -q AddToVaultActivity; }
+  "wait_for 20 \"sh_ dumpsys activity activities | grep -E '(top|m)?ResumedActivity' | grep -qE 'u$VAULT $PKG/(com\\.securevault\\.app)?\\.vault\\.AddToVaultActivity'\""
+add_dialog_gone() { ! sh_ dumpsys activity activities | grep -E '(top|m)?ResumedActivity' | grep -q AddToVaultActivity; }
 # Wait for the first dialog to really close, or a slow phone makes the next check see it.
 sh_ input keyevent KEYCODE_BACK >/dev/null; wait_for 15 add_dialog_gone
 sh_ am start --user 0 -a "$PKG.action.ADD_TO_VAULT" --es com.securevault.app.extra.PKG "com.app/../../data" >/dev/null
@@ -243,7 +256,11 @@ else
   # "It's in your vault now" instead of offering "Move to vault".
   check "test app installs on the personal side (with adb)" "'$ADB' install -r --user 0 '$CLIENT_APK' | grep -q Success"
   sh_ am start --user 0 -n "$PKG/com.securevault.app.MainActivity" >/dev/null; sleep 5
-  check "it is flagged as installed from a computer" "find_text 'Installed from a computer (ADB)'"
+  if [ "${SDK_INT:-0}" -ge 34 ]; then
+    check "it is flagged as installed from a computer" "find_text 'Installed from a computer (ADB)'"
+  else # Android 13 and older record no initiator for adb installs, so the app can't name the source
+    check "it is flagged as from an unknown source" "find_text 'say where it came from'"
+  fi
   check "with a Move to vault button" "find_text 'Move to vault' exact"
   sh_ input keyevent KEYCODE_HOME >/dev/null
 
@@ -266,7 +283,12 @@ printf "\022\064\001\000\000\001\000\000\000\000\000\000$q\000\000\001\000\001" 
 timeout 5 nc -u "$1" 53 < q.bin > a.bin
 od -An -tx1 a.bin | tr -s ' \n' ' '
 EOF
-  "$ADB" push "$TMP/sv-http.sh" "$TMP/sv-dns.sh" /data/local/tmp/ >/dev/null 2>&1
+  cat > "$TMP/sv-tcp.sh" <<'EOF'
+timeout $(($3 + 3)) nc $4 -w "$3" "$1" "$2" </dev/null >/dev/null 2>&1
+r=$?
+if [ $r = 0 ] || [ $r = 124 ] || [ $r = 143 ]; then echo open; else echo closed; fi
+EOF
+  "$ADB" push "$TMP/sv-http.sh" "$TMP/sv-dns.sh" "$TMP/sv-tcp.sh" /data/local/tmp/ >/dev/null 2>&1
   sh_ logcat -c >/dev/null
   sh_ am start --user "$VAULT" -f 0x10008000 -n "$PKG/com.securevault.app.MainActivity" --ez com.securevault.app.extra.OPEN_SHIELD true >/dev/null
   sleep 5
@@ -275,7 +297,7 @@ EOF
   else
     bad "Shield turned on in the app (after its disclosure)" "could not find the switch or the dialog"
   fi
-  check "VPN connects" "wait_for 60 vpn_connected"
+  check "VPN connects" "wait_for 60 vault_vpn"
   # Auto-protect checks the vault's apps as soon as the Shield starts. The test app is this app from an
   # unknown source with a device-admin part: built like spy and banking malware, so it is stopped at once.
   check "auto-protect: an unknown app built like spy malware is quarantined when the Shield starts" \
@@ -305,37 +327,37 @@ EOF
     check "apps can't skip the filter by asking 8.8.8.8" \
       "sh_ '$R sh /data/local/tmp/sv-dns.sh 8.8.8.8 googleads.g.doubleclick.net' | grep -qE '00 00 00 00 ?\$'"
   fi
-  check "IPv6 can't go around the Shield" "[ \"\$(rc $R nc -6 -z -w3 2606:4700:4700::1111 443)\" != 0 ]"
-  check "strict mode off (default): DNS-over-TLS still works for apps that need it" "[ \"\$(rc $R nc -z -w5 1.1.1.1 853)\" = 0 ]"
+  check "IPv6 can't go around the Shield" "[ \"\$(tcp 2606:4700:4700::1111 443 3 -6)\" != 0 ]"
+  check "strict mode off (default): DNS-over-TLS still works for apps that need it" "[ \"\$(tcp 1.1.1.1 853 5)\" = 0 ]"
   # Strict mode, turned on with the app's own switch.
   sh_ am start --user "$VAULT" -f 0x10008000 -n "$PKG/com.securevault.app.MainActivity" --ez com.securevault.app.extra.OPEN_SHIELD true >/dev/null
   sleep 4
   if tap_text "Also blocks other encrypted-DNS services"; then ok "strict mode turned on in the app"; else bad "strict mode turned on in the app"; fi
   sleep 3
   sh_ am start --user "$VAULT" -n "$CLIENT/com.securevault.app.MainActivity" >/dev/null; sleep 3
-  check "strict mode: DNS-over-TLS (port 853) is blocked, so apps can't skip the filter" "[ \"\$(rc $R nc -z -w5 1.1.1.1 853)\" != 0 ]"
+  check "strict mode: DNS-over-TLS (port 853) is blocked, so apps can't skip the filter" "[ \"\$(tcp 1.1.1.1 853 5)\" != 0 ]"
   check "strict mode: normal web traffic still flows" "sh_ '$R sh /data/local/tmp/sv-http.sh' | grep -q 'HTTP/1'"
 
   # Per-app firewall, chosen on the test app's page in the vault.
   # 10.0.2.2 is the computer running the emulator (a private, "home network" address); adb listens on 5037 there.
-  LAN_RC="$(rc $R nc -z -w3 10.0.2.2 5037)"
+  LAN_RC="$(tcp 10.0.2.2 5037 3)"
   firewall() { # firewall "<choice on the app page>"
     sh_ am start --user "$VAULT" -f 0x10008000 -n "$PKG/com.securevault.app.MainActivity" --es com.securevault.app.extra.OPEN_PKG "$CLIENT" >/dev/null
     sleep 3; tap_text "$1" exact && sleep 2 && sh_ am start --user "$VAULT" -n "$CLIENT/com.securevault.app.MainActivity" >/dev/null && sleep 3
   }
   if firewall "No internet"; then ok "firewall: test app set to No internet on its page"; else bad "firewall: test app set to No internet on its page"; fi
   check "firewall: that app gets no web traffic" "! sh_ '$R sh /data/local/tmp/sv-http.sh' | grep -q 'HTTP/1'"
-  check "firewall: nor DNS-free connections (1.1.1.1:443)" "[ \"\$(rc $R nc -z -w3 1.1.1.1 443)\" != 0 ]"
+  check "firewall: nor DNS-free connections (1.1.1.1:443)" "[ \"\$(tcp 1.1.1.1 443 3)\" != 0 ]"
   check "firewall: the Shield logged the block" "sh_ logcat -d -s AppFirewall | grep -q 'Blocked uid'"
   if firewall "No home network"; then ok "firewall: test app set to No home network"; else bad "firewall: test app set to No home network"; fi
   check "firewall (no home network): the internet still works" "wait_for 10 \"sh_ '$R sh /data/local/tmp/sv-http.sh' | grep -q 'HTTP/1'\""
   if [ "$LAN_RC" = 0 ]; then
-    check "firewall (no home network): the computer on the local network is unreachable" "[ \"\$(rc $R nc -z -w3 10.0.2.2 5037)\" != 0 ]"
+    check "firewall (no home network): the computer on the local network is unreachable" "[ \"\$(tcp 10.0.2.2 5037 3)\" != 0 ]"
   else
     echo "  (skipped the local-network check: 10.0.2.2:5037 was not reachable even without a rule)"
   fi
   if firewall "Normal"; then ok "firewall: back to Normal"; else bad "firewall: back to Normal"; fi
-  check "firewall (normal): local network reachable again" "[ \"$LAN_RC\" != 0 ] || [ \"\$(rc $R nc -z -w3 10.0.2.2 5037)\" = 0 ]"
+  check "firewall (normal): local network reachable again" "[ \"$LAN_RC\" != 0 ] || [ \"\$(tcp 10.0.2.2 5037 3)\" = 0 ]"
   # Open question U2 in the research report: which app does Android name for a DNS question?
   DNS_OWNERS="$(sh_ logcat -d -s AppFirewall | grep -o 'DNS question owner: uid -*[0-9]*' | sort -u | sed 's/.*uid //' | tr '\n' ' ')"
   echo "  note: Android named these UIDs as owners of DNS questions: ${DNS_OWNERS:-none seen} (test app in the vault: uid $(sh_ pm list packages -U --user "$VAULT" "$CLIENT" | grep "package:$CLIENT " | grep -oE 'uid:[0-9]+' | cut -d: -f2))"
@@ -350,7 +372,7 @@ EOF
       bad "network activity: turned on in the app (after its explanation)"
     fi
     check "network activity: Android turned logging on" "wait_for 10 \"sh_ logcat -d -s NetActivity | grep -q 'Network logging on'\""
-    sh_ "$R nc -z -w3 example.com 80" >/dev/null 2>&1
+    sh_ "$R sh /data/local/tmp/sv-http.sh" >/dev/null 2>&1  # a DNS lookup and a connection for the log
     sleep 2
     # Android sends a batch every ~90 minutes; adb can ask for it now.
     sh_ dpm force-network-logs >/dev/null 2>&1
@@ -453,10 +475,10 @@ EOF
   elif ! { sleep 3; tap_text "Off. Apps on this phone"; }; then bad "phone shield: its switch" "$(sh_ uiautomator dump /sdcard/sv-ui.xml >/dev/null; "$ADB" exec-out cat /sdcard/sv-ui.xml | grep -oE 'text="[^"]+"' | head -12 | tr '\n' ' ')"
   elif ! { sleep 2; tap_text "Agree and turn on" exact; }; then bad "phone shield: its disclosure"
   else ok "phone shield: turned on (after its disclosure)"; fi
-  check "phone shield: a second VPN runs, for the personal side" "wait_for 30 \"[ \\\$(sh_ dumpsys connectivity | grep CONNECTED | grep -cE 'VPN:${PKG}([^.[:alnum:]_]|\$)') -ge 2 ]\""
+  check "phone shield: a second VPN runs, for the personal side" "wait_for 30 personal_vpn"
   check "phone shield: the vault's Shield is still on" "vault_vpn"
   if phone_shield_off; then
-    check "phone shield: turned off again" "wait_for 20 \"[ \\\$(sh_ dumpsys connectivity | grep CONNECTED | grep -cE 'VPN:${PKG}([^.[:alnum:]_]|\$)') -le 1 ]\""
+    check "phone shield: turned off again" "wait_for 20 '! personal_vpn'"
   else
     bad "phone shield: turned off again" "switch not found"
   fi
