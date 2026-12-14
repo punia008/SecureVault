@@ -37,7 +37,19 @@ PASS=0; FAIL=0; VAULT=""; CLIENT_WAS_THERE=1
 TMP="$(mktemp -d)"
 
 ok()   { PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
-bad()  { FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; }
+bad()  { FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; [ -n "${2:-}" ] && printf '       %s\n' "$2"; diag "$1"; }
+# With SV_DIAG_DIR set (CI does), each failure saves what Android reported at that moment, so a failure
+# on an Android version we can't run here can be fixed from real output instead of guesses.
+diag() {
+  [ -n "${SV_DIAG_DIR:-}" ] || return 0
+  local d="$SV_DIAG_DIR/$(printf '%02d' "$FAIL")-$(printf '%s' "$1" | tr -c '[:alnum:]' '_' | cut -c1-60)"
+  mkdir -p "$d"
+  sh_ dumpsys device_policy > "$d/device_policy.txt"
+  sh_ dumpsys connectivity > "$d/connectivity.txt"
+  sh_ dumpsys package "$CLIENT" > "$d/package-client.txt"
+  sh_ logcat -d -t 600 > "$d/logcat.txt"
+  sh_ uiautomator dump /sdcard/sv-ui.xml >/dev/null; "$ADB" exec-out cat /sdcard/sv-ui.xml > "$d/screen.xml" 2>/dev/null
+}
 check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1" "${3:-}"; fi; }
 sh_()  { "$ADB" shell "$@" 2>/dev/null | tr -d '\r'; }
 wait_for() { # wait_for <seconds> <command>
@@ -183,9 +195,13 @@ for r in no_cross_profile_copy_paste no_sharing_into_profile no_unified_password
   check "restriction $r" "printf '%s' \"\$RESTR\" | grep -qx $r" "effective: $(echo $RESTR)"
 done
 DPM="$(sh_ dumpsys device_policy)"
-check "vault PIN must be MEDIUM or stronger" "printf '%s' \"\$DPM\" | grep -q 'mPasswordComplexity=196608'"
-check "no accessibility services allowed" "printf '%s' \"\$DPM\" | grep -q 'permittedAccessibilityServices=\[\]'"
 SDK_INT="$(sh_ getprop ro.build.version.sdk)"
+if [ "${SDK_INT:-0}" -ge 31 ]; then
+  check "vault PIN must be MEDIUM or stronger" "printf '%s' \"\$DPM\" | grep -q 'mPasswordComplexity=196608'"
+else # Android 11: the old quality rule (NUMERIC_COMPLEX, 0x30000)
+  check "vault PIN must be MEDIUM or stronger" "printf '%s' \"\$DPM\" | grep -q 'passwordQuality=0x30000'"
+fi
+check "no accessibility services allowed" "printf '%s' \"\$DPM\" | grep -q 'permittedAccessibilityServices=\[\]'"
 if [ "${SDK_INT:-0}" -ge 34 ]; then
   check "only the phone's own keyboards allowed" "policy_value permittedInputMethods | grep -qF '{ [] }'" "policy: $(policy_value permittedInputMethods)"
 else
@@ -196,7 +212,8 @@ if [ "${SDK_INT:-0}" -ge 35 ]; then
 fi
 check "downloaded notification readers can't see vault notifications" \
   "printf '%s' \"\$DPM\" | grep -q 'permittedNotificationListeners=\[\]'"
-check "screenshots blocked" "printf '%s' \"\$DPM\" | grep -q 'screenCaptureDisabled'"
+# Android 15+ policy engine: "screenCaptureDisabled"; older per-admin lines: "disableScreenCapture=true".
+check "screenshots blocked" "printf '%s' \"\$DPM\" | grep -qE 'screenCaptureDisabled|disableScreenCapture=true'"
 check "no Bluetooth contact sharing" "printf '%s' \"\$DPM\" | grep -q 'disableBluetoothContactSharing=true'"
 check "no apps may talk across profiles" "printf '%s' \"\$DPM\" | grep -q 'mCrossProfilePackages=\[\]'"
 check "add-to-vault screen enabled only in vault" \

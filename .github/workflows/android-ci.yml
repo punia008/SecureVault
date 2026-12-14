@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # run by hand, optionally on fewer Android versions (saves Actions minutes)
+    inputs:
+      targets:
+        description: 'Smoke tests to run (JSON list; e.g. [{"api":30,"flavor":"full"}])'
+        default: '[{"api":30,"flavor":"full"},{"api":33,"flavor":"full"},{"api":34,"flavor":"full"},{"api":35,"flavor":"full"},{"api":36,"flavor":"full"},{"api":36,"flavor":"play"}]'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -51,17 +56,14 @@ jobs:
         run: docker build -t vault-verifier .
 
   smoke-test:
+    name: smoke-test (API ${{ matrix.target.api }}, ${{ matrix.target.flavor }})
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        api-level: [30, 33, 34, 35, 36]
-        flavor: [full]
-        include:
-          - api-level: 36
-            flavor: play
+        target: ${{ fromJSON(inputs.targets || '[{"api":30,"flavor":"full"},{"api":33,"flavor":"full"},{"api":34,"flavor":"full"},{"api":35,"flavor":"full"},{"api":36,"flavor":"full"},{"api":36,"flavor":"play"}]') }}
     steps:
       - name: Free disk space (the emulator's data partition needs about 7.4 GB)
         # First CI run: every emulator failed to start with "Not enough space to create userdata
@@ -86,11 +88,18 @@ jobs:
       - name: Smoke test on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api-level }}
+          api-level: ${{ matrix.target.api }}
           target: google_apis   # not google_apis_playstore: avoids the Google setup download
           arch: x86_64
           cores: 4          # with fewer, the vault's second user starves the emulator and screen checks fail
           ram-size: 3072M
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot
-          script: FLAVOR=${{ matrix.flavor }} scripts/smoke-test.sh
+          script: SV_DIAG_DIR=$PWD/smoke-diag FLAVOR=${{ matrix.target.flavor }} scripts/smoke-test.sh
+      - name: Save what Android reported at each failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-diag-api${{ matrix.target.api }}-${{ matrix.target.flavor }}
+          path: smoke-diag/
+          if-no-files-found: ignore

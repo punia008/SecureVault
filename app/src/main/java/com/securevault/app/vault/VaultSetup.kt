@@ -153,6 +153,14 @@ object VaultPolicies {
         safe("set PIN complexity") {
             if (Build.VERSION.SDK_INT >= 31) {
                 dpm.setRequiredPasswordComplexity(DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM)
+            } else {
+                // Android 11 has no complexity API: the old quality rule gives the same MEDIUM bar
+                // (a PIN of 4+ digits without repeats or sequences like 1234). Without this the vault
+                // on Android 11 had no PIN rule at all (found by the first CI run on API 30).
+                @Suppress("DEPRECATION")
+                dpm.setPasswordQuality(admin, DevicePolicyManager.PASSWORD_QUALITY_NUMERIC_COMPLEX)
+                @Suppress("DEPRECATION")
+                dpm.setPasswordMinimumLength(admin, 4)
             }
         }
 
