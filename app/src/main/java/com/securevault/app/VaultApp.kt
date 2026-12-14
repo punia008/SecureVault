@@ -11,6 +11,10 @@ import com.securevault.app.vault.CanaryWatch
 class VaultApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // The sealed file viewer (SafeRenderService) runs in an isolated process with no system services:
+        // notifications, files and the VPN are all off limits there (Android 11 crashes the process on
+        // the first call). It needs none of this.
+        if (android.os.Process.isIsolated()) return
         Notifications.createChannels(this)
         // Vault copy only (start() checks): watch the trap file whenever our process runs, not only
         // while the Shield or the storage guard is on. Also shows an alarm saved before the vault locked.

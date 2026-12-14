@@ -48,7 +48,11 @@ diag() {
   sh_ dumpsys connectivity > "$d/connectivity.txt"
   sh_ dumpsys package "$CLIENT" > "$d/package-client.txt"
   sh_ logcat -d -t 600 > "$d/logcat.txt"
+  # The tail above is often all uiautomator noise; keep the lines that explain a failure.
+  sh_ logcat -d | grep -E "ActivityTaskManager: START|AndroidRuntime: (FATAL|Process|Caused|	at com\.securevault)|ActivityManager: (Killing|Force stopping|Process .* has died)|SafeOpen|SafeRender|UpiCheck|SelfTest" \
+    | tail -150 > "$d/important.txt"
   sh_ uiautomator dump /sdcard/sv-ui.xml >/dev/null; "$ADB" exec-out cat /sdcard/sv-ui.xml > "$d/screen.xml" 2>/dev/null
+  sh_ dumpsys window windows | grep -E "Window #|mCurrentFocus|mFrame=|mInsetsSourceProvider|navigationBars" > "$d/windows.txt"
 }
 check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1" "${3:-}"; fi; }
 sh_()  { "$ADB" shell "$@" 2>/dev/null | tr -d '\r'; }
@@ -140,8 +144,7 @@ cleanup() {
     fi
     [ $CLIENT_WAS_THERE -eq 0 ] && sh_ pm uninstall "$CLIENT" >/dev/null
   fi
-  sh_ rm -f /data/local/tmp/sv-http.sh /data/local/tmp/sv-dns.sh /data/local/tmp/sv-tcp.sh /sdcard/sv-ui.xml \
-    /sdcard/Download/sv-bill.pdf /sdcard/Download/sv-invoice.pdf >/dev/null
+  sh_ rm -f /data/local/tmp/sv-http.sh /data/local/tmp/sv-dns.sh /data/local/tmp/sv-tcp.sh /sdcard/sv-ui.xml >/dev/null
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -519,16 +522,19 @@ with zipfile.ZipFile(z, "w") as f:
     f.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00"); f.writestr("classes.dex", b"dex\n035\x00")
 open(d + "/sv-invoice.pdf", "wb").write(z.getvalue())
 PY2
-for f in sv-bill.pdf sv-invoice.pdf; do "$ADB" push "$TMP/$f" "/sdcard/Download/$f" >/dev/null 2>&1; done
-media_id() { sh_ content query --uri content://media/external/downloads --projection _id:_display_name | grep -F "_display_name=$1" | grep -oE '_id=[0-9]+' | head -1 | cut -d= -f2; }
-wait_for 20 '[ -n "$(media_id sv-invoice.pdf)" ]'
-BILL="$(media_id sv-bill.pdf)"; FAKE="$(media_id sv-invoice.pdf)"
+# Handed over as content:// links, like a chat or mail app does. They come from the app's own file
+# provider (debug build: run-as can write its cache); the media index is slow or blind to adb copies.
+for f in sv-bill.pdf sv-invoice.pdf; do
+  "$ADB" exec-in run-as "$PKG" sh -c "mkdir -p cache/clean && cat > cache/clean/$f" < "$TMP/$f"
+done
+sv_file() { sh_ run-as "$PKG" ls cache/clean 2>/dev/null | grep -qx "$1" && echo "$1"; }
+BILL="$(sv_file sv-bill.pdf)"; FAKE="$(sv_file sv-invoice.pdf)"
 safe_open() {
-  sh_ am start --user 0 -a android.intent.action.VIEW -t application/pdf --grant-read-uri-permission \
-    -d "content://media/external/downloads/$1" -n "$PKG/com.securevault.app.safe.SafeOpenActivity" >/dev/null; sleep 4
+  sh_ am start --user 0 -a android.intent.action.VIEW -t application/pdf \
+    -d "content://$PKG.files/clean/$1" -n "$PKG/com.securevault.app.safe.SafeOpenActivity" >/dev/null; sleep 4
 }
 if [ -z "$BILL" ] || [ -z "$FAKE" ]; then
-  bad "safe opener: test files reached the phone's Downloads" "$(sh_ content query --uri content://media/external/downloads --projection _display_name | tail -3)"
+  bad "safe opener: test files copied to the app" "$(sh_ run-as "$PKG" ls -l cache/clean 2>&1 | tail -3)"
 else
   sh_ logcat -c >/dev/null
   safe_open "$FAKE"
@@ -548,10 +554,13 @@ else
 fi
 
 # UPI guard: a "scan to receive your refund" payment link (the link check is off until the user turns it on).
+# (pm enable, unlike the app's own switch, has no "don't kill": Android stops the app a few seconds later.
+# Let that happen first, or it closes the check screen under the test.)
 sh_ pm enable --user 0 "$PKG/com.securevault.app.upi.UpiLinkGuard" >/dev/null
+wait_for 20 "sh_ cmd package resolve-activity --user 0 -a android.intent.action.VIEW -d upi://pay | grep -q UpiLinkGuard"; sleep 12
 sh_ logcat -c >/dev/null
-sh_ "am start --user 0 -a android.intent.action.VIEW -d 'upi://pay?pa=9876543210@ybl&pn=Refund&am=4999&tn=receive%20refund'" >/dev/null; sleep 4
-check "UPI guard: a 'receive money' payment link is called a scam" "wait_for 20 \"on_screen 'STOP: likely a scam'\""
+UPI_START="$(sh_ "am start -W --user 0 -a android.intent.action.VIEW -d 'upi://pay?pa=9876543210@ybl&pn=Refund&am=4999&tn=receive%20refund'" | tr '\n' ' ')"; sleep 4
+check "UPI guard: a 'receive money' payment link is called a scam" "wait_for 20 \"on_screen 'STOP: likely a scam'\"" "am start: $UPI_START; alias: $(sh_ pm query-activities --user 0 -a android.intent.action.VIEW -d upi://pay | grep -m1 -E 'name=|No activities')"
 check "UPI guard: it says the money goes OUT" "sh_ logcat -d -s UpiCheck | grep -q 'DANGER: Paying this SENDS'"
 sh_ input keyevent KEYCODE_BACK >/dev/null
 sh_ pm disable --user 0 "$PKG/com.securevault.app.upi.UpiLinkGuard" >/dev/null
@@ -626,7 +635,14 @@ if [ $KEEP -eq 0 ] && [ -n "$VAULT" ]; then
   echo "  the vault holds $(grant_rules "$VAULT") per-app permission rule(s) now"
   sh_ logcat -c >/dev/null
   sh_ am start --user "$VAULT" -f 0x10008000 -n "$PKG/com.securevault.app.MainActivity" >/dev/null; sleep 3
-  if tap_text "Delete vault" exact && sleep 2 && on_screen "Delete the whole vault?" && tap_text "Delete vault" exact; then
+  # Two tries: the vault screen is long, and a tap while it is still scrolling can miss the button.
+  asked=0
+  for try in 1 2; do
+    xy="$(find_text "Delete vault" exact)" && sh_ input tap $xy && sleep 2 && on_screen "Delete the whole vault?" && { asked=1; break; }
+    echo "  (try $try: tapped '${xy:-not found}' on a $(sh_ wm size | grep -oE '[0-9]+x[0-9]+' | tail -1) screen; focus: $(sh_ dumpsys window | grep -m1 mCurrentFocus | grep -oE '[^ ]+}$'))"
+    sleep 2
+  done
+  if [ $asked -eq 1 ] && tap_text "Delete vault" exact; then
     ok "Delete vault asks first, then deletes"
   else
     bad "Delete vault asks first, then deletes"
