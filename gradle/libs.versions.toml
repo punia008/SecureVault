@@ -12,6 +12,8 @@ roborazzi = "1.81.0"
 okhttp = "5.4.0" # 5.5+ needs compileSdk 37
 playIntegrity = "1.6.0"
 json = "20260814"
+zxing = "3.5.4"
+codeScanner = "16.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -33,6 +35,9 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 play-integrity = { group = "com.google.android.play", name = "integrity", version.ref = "playIntegrity" }
 json = { group = "org.json", name = "json", version.ref = "json" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+# Google's QR scanner screen: no camera permission needed (Play services shows the camera).
+play-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "codeScanner" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

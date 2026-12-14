@@ -1,7 +1,31 @@
 <resources>
-    <string name="app_name">Secure Vault</string>
+    <string name="app_name" translatable="false">Secure Vault</string>
     <string name="vault_name">Vault</string>
     <!-- Max 200 characters. Android may show it in "blocked by admin" screens. -->
     <string name="support_message">Paused by Secure Vault: this app reached its storage limit. Open Secure Vault in your vault to clean up or raise the limit.</string>
     <string name="share_check_label">Check with Secure Vault</string>
+    <string name="safe_open_label">Open safely</string>
+    <string name="upi_guard_label">Check payment first (Secure Vault)</string>
+    <string name="widget_scan">Scan QR</string>
+    <string name="widget_description">Shield status, what was blocked today, and Scan QR</string>
+    <string name="tile_label">Shield</string>
+    <!-- Translated (values-hi): the danger warnings and the protection card. -->
+    <string name="protect_good">You\'re well protected</string>
+    <string name="protect_almost">Almost there</string>
+    <string name="protect_attention">Needs your attention</string>
+    <string name="protect_score">Safety score %1$d of 100</string>
+    <string name="protect_test">Test my protection</string>
+    <string name="protect_blocked_today">blocked today</string>
+    <string name="protect_just_blocked">Just blocked</string>
+    <string name="warn_upi_stop">STOP: likely a scam</string>
+    <string name="warn_upi_rule">Scanning a QR or typing your UPI PIN only SENDS money. You never need either to receive money.</string>
+    <string name="warn_upi_send">Paying this sends %1$s from your account to %2$s.</string>
+    <string name="warn_upi_send_open">This QR sends money from your account to %1$s. You type the amount.</string>
+    <string name="warn_upi_dont_pay">Don\'t pay</string>
+    <string name="warn_file_stopped">Stopped: this is not a normal file</string>
+    <string name="warn_file_stopped_help">It was not opened and not saved. Delete the message it came in, and don\'t open it in another app. If someone you know sent it, call them: their phone may be hacked.</string>
+    <string name="warn_scam_title">Stop: someone may be watching your screen</string>
+    <string name="warn_scam_text">A remote-control app (like AnyDesk) was used, and now a bank or payment app is opening. If someone on the phone asked you to do this, hang up. Your bank will never ask for this.</string>
+    <string name="warn_scam_call_title">Careful: you are on a call while opening your bank</string>
+    <string name="warn_recording">Your screen is being recorded or shared. If someone asked you to share your screen, stop now: they can see everything, including your PIN.</string>
 </resources>

@@ -117,6 +117,22 @@ fun PersonalScreen(resumeTick: Int, openShield: Boolean = false, onOpenShieldHan
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             message?.let { m -> item { InfoCard("Note", m) } }
+            item {
+                ProtectionCard(
+                    resumeTick,
+                    spyDanger = spyFindings?.count { it.level == com.securevault.app.apps.SpyLevel.DANGER },
+                    unknownApps = unknownApps?.count { it.pkg !in inVault },
+                    onOpenShield = { showShield = true },
+                    onCreateVault = {
+                        try {
+                            setupLauncher.launch(Vault.provisioningIntent(ctx))
+                        } catch (_: ActivityNotFoundException) {
+                            message = "This phone does not support work profiles, so a vault can't be created."
+                        }
+                    },
+                    say = { message = it },
+                )
+            }
             val v = vault
             if (v == null) {
                 item {
@@ -169,6 +185,10 @@ fun PersonalScreen(resumeTick: Int, openShield: Boolean = false, onOpenShieldHan
                     }
                 }
             }
+            item { SectionTitle("Safe tools") }
+            item { SafeFilesCard(resumeTick) }
+            item { UpiCard(resumeTick) }
+            item { ScamCard(resumeTick, say = { message = it }) }
             item { SectionTitle("Phone Shield") }
             item {
                 val on = remember(resumeTick) { ShieldSettings(ctx).enabled }

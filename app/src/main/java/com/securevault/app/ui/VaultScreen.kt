@@ -178,6 +178,7 @@ private fun VaultHome(resumeTick: Int, onOpenApp: (String) -> Unit, onOpenShield
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item { ProtectionCard(resumeTick + refresh, onOpenShield = onOpenShield, say = ::say) }
             if (needsPin) {
                 item {
                     InfoCard(
@@ -296,6 +297,10 @@ private fun VaultHome(resumeTick: Int, onOpenApp: (String) -> Unit, onOpenShield
                 }
             }
 
+            item { SectionTitle("Safe tools") }
+            item { SafeFilesCard(resumeTick) }
+            item { UpiCard(resumeTick) }
+            item { ScamCard(resumeTick, say = ::say) }
             item { SectionTitle("Protection") }
             item { AutoProtectCard(resumeTick) }
             item {

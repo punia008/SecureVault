@@ -2,4 +2,6 @@
 <!-- Files the vault copy opens for the user (OpenInVaultActivity). -->
 <paths>
     <cache-path name="opened" path="opened/" />
+    <!-- Clean copies (pictures of the pages only) the user chose to share from the safe viewer. -->
+    <cache-path name="clean" path="clean/" />
 </paths>

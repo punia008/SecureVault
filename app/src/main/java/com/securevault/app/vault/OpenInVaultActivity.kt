@@ -35,6 +35,18 @@ class OpenInVaultActivity : ComponentActivity() {
             finish()
             return
         }
+        // Safe Opener on the personal side chose "Open in the vault": the vault's own sealed viewer takes it.
+        if (file != null && intent.getBooleanExtra(com.securevault.app.safe.SafeOpenActivity.EXTRA_SAFE, false)) {
+            runCatching {
+                startActivity(
+                    Intent(this, com.securevault.app.safe.SafeOpenActivity::class.java).setAction(Intent.ACTION_VIEW)
+                        .setDataAndType(file, intent.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .putExtra(Vault.EXTRA_LABEL, intent.getStringExtra(Vault.EXTRA_LABEL)),
+                )
+            }
+            finish()
+            return
+        }
         val name = PackageNames.cleanLabel(intent.getStringExtra(Vault.EXTRA_LABEL), fallback = "file")
             .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(80)
         setContent {

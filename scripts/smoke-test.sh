@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Secure Vault smoke test. Creates a vault with adb (no setup screens), then checks on the device:
 # the vault rules, hostile input, the unknown-app scanner, Vault Shield (VPN + encrypted DNS + block
-# lists) and the break-in alarm. Run on a TEST emulator or test phone, never on your main phone:
+# lists), Test my protection, Safe Opener, the UPI guard and the break-in alarm. Run on a TEST emulator or test phone, never on your main phone:
 # it installs a test app, sets a vault PIN and trips the alarm.
 #
 #   scripts/smoke-test.sh                 # tests the "full" build (the sideload version)
@@ -140,7 +140,8 @@ cleanup() {
     fi
     [ $CLIENT_WAS_THERE -eq 0 ] && sh_ pm uninstall "$CLIENT" >/dev/null
   fi
-  sh_ rm -f /data/local/tmp/sv-http.sh /data/local/tmp/sv-dns.sh /data/local/tmp/sv-tcp.sh /sdcard/sv-ui.xml >/dev/null
+  sh_ rm -f /data/local/tmp/sv-http.sh /data/local/tmp/sv-dns.sh /data/local/tmp/sv-tcp.sh /sdcard/sv-ui.xml \
+    /sdcard/Download/sv-bill.pdf /sdcard/Download/sv-invoice.pdf >/dev/null
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -446,6 +447,16 @@ EOF
   app_page
   check "report card shown on the app page" "find_text 'Report card:'"
 
+  # Test my protection (vault side, Vault Shield on): real checks, reported in the log line by line.
+  sh_ logcat -c >/dev/null
+  vault_home
+  if tap_text "Test my protection" exact; then ok "self-test: starts from the vault screen"; else bad "self-test: starts from the vault screen"; fi
+  check "self-test: finishes" "wait_for 120 \"sh_ logcat -d -s SelfTest | grep -q Finished\""
+  for t in "Vault Shield is running" "A test scam site is blocked" "The file viewer is sealed off" "Stored files are encrypted"; do
+    check "self-test (vault): $t" "sh_ logcat -d -s SelfTest | grep -qF 'PASS $t'" "$(sh_ logcat -d -s SelfTest | grep -F "$t" | tail -1)"
+  done
+  on_screen "Done" && tap_text Done exact >/dev/null
+
   # Share menu: link check, and the vault side receives "open in vault".
   # One word only: adb splits extras at spaces.
   sh_ am start --user 0 -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://sbi-kyc-update.xyz/login" \
@@ -485,6 +496,65 @@ EOF
   sh_ input keyevent KEYCODE_BACK >/dev/null
   sh_ input keyevent KEYCODE_HOME >/dev/null
 fi
+
+echo "== Safe tools (personal side)"
+# Two test files: a real one-page PDF, and an app (APK) named like a PDF, the classic WhatsApp trick.
+python3 -I - "$TMP" <<'PY2'
+import sys, zipfile, io
+d = sys.argv[1]
+text = b"BT /F1 24 Tf 40 100 Td (Electricity bill) Tj ET"
+objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(text) + text + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+out = bytearray(b"%PDF-1.4\n"); offs = []
+for i, o in enumerate(objs, 1):
+    offs.append(len(out)); out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+x = len(out)
+out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offs)
+out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, x)
+open(d + "/sv-bill.pdf", "wb").write(out)
+z = io.BytesIO()
+with zipfile.ZipFile(z, "w") as f:
+    f.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00"); f.writestr("classes.dex", b"dex\n035\x00")
+open(d + "/sv-invoice.pdf", "wb").write(z.getvalue())
+PY2
+for f in sv-bill.pdf sv-invoice.pdf; do "$ADB" push "$TMP/$f" "/sdcard/Download/$f" >/dev/null 2>&1; done
+media_id() { sh_ content query --uri content://media/external/downloads --projection _id:_display_name | grep -F "_display_name=$1" | grep -oE '_id=[0-9]+' | head -1 | cut -d= -f2; }
+wait_for 20 '[ -n "$(media_id sv-invoice.pdf)" ]'
+BILL="$(media_id sv-bill.pdf)"; FAKE="$(media_id sv-invoice.pdf)"
+safe_open() {
+  sh_ am start --user 0 -a android.intent.action.VIEW -t application/pdf --grant-read-uri-permission \
+    -d "content://media/external/downloads/$1" -n "$PKG/com.securevault.app.safe.SafeOpenActivity" >/dev/null; sleep 4
+}
+if [ -z "$BILL" ] || [ -z "$FAKE" ]; then
+  bad "safe opener: test files reached the phone's Downloads" "$(sh_ content query --uri content://media/external/downloads --projection _display_name | tail -3)"
+else
+  sh_ logcat -c >/dev/null
+  safe_open "$FAKE"
+  check "safe opener: an app disguised as a PDF is stopped" "wait_for 20 \"on_screen 'Stopped: this is not a normal file'\""
+  check "safe opener: it explains the trick" "on_screen 'really a program'"
+  sh_ input keyevent KEYCODE_BACK >/dev/null
+  safe_open "$BILL"
+  # With a vault, it first asks where to open it.
+  wait_for 15 "on_screen 'Open here, sealed off' || on_screen 'Clean copy'"
+  on_screen "Open here, sealed off" && tap_text "Open here, sealed off" exact
+  check "safe opener: a real PDF opens as a clean copy" "wait_for 60 \"on_screen 'Clean copy'\""
+  check "safe opener: it was drawn in an isolated process" "sh_ logcat -d -s SafeRender | grep -q 'isolated=true'"
+  check "safe opener: only page pictures were kept" "sh_ logcat -d -s SafeOpen | grep -q 'Opened PDF safely (1 page'"
+  check "safe opener: the kept copy is encrypted" "sh_ run-as $PKG sh -c 'cat files/safe/*/page-0.sve' | head -c 4 | grep -q SVE1"
+  check "safe opener: the viewer blocks screenshots" "sh_ dumpsys window windows | grep -A15 'SafeViewerActivity}' | grep -m1 ' fl=' | grep -q SECURE"
+  sh_ input keyevent KEYCODE_BACK >/dev/null
+fi
+
+# UPI guard: a "scan to receive your refund" payment link (the link check is off until the user turns it on).
+sh_ pm enable --user 0 "$PKG/com.securevault.app.upi.UpiLinkGuard" >/dev/null
+sh_ logcat -c >/dev/null
+sh_ "am start --user 0 -a android.intent.action.VIEW -d 'upi://pay?pa=9876543210@ybl&pn=Refund&am=4999&tn=receive%20refund'" >/dev/null; sleep 4
+check "UPI guard: a 'receive money' payment link is called a scam" "wait_for 20 \"on_screen 'STOP: likely a scam'\""
+check "UPI guard: it says the money goes OUT" "sh_ logcat -d -s UpiCheck | grep -q 'DANGER: Paying this SENDS'"
+sh_ input keyevent KEYCODE_BACK >/dev/null
+sh_ pm disable --user 0 "$PKG/com.securevault.app.upi.UpiLinkGuard" >/dev/null
 
 echo "== Device check (key attestation, judged by the vault server)"
 # Only for builds made with -PverifierUrl=... -PverifierPublicKey=... and a server running (see server/README.md).

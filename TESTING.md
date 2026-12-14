@@ -12,12 +12,12 @@ This guide has two parts:
 Run these from the `SecureVault` folder.
 
 ```bash
-./gradlew testPlayDebugUnitTest testFullDebugUnitTest   # 163 unit tests per flavor, under a minute
+./gradlew testPlayDebugUnitTest testFullDebugUnitTest   # 208 unit tests per flavor, under a minute
 ./gradlew testFullDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # renders the device check screens to app/build/outputs/roborazzi (first run downloads ~300 MB)
 ./gradlew lintPlayRelease lintFullRelease               # static checks (0 errors expected)
 ./gradlew assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease
-scripts/smoke-test.sh                  # TEST emulator: full build, 108 checks, about 20 minutes
-FLAVOR=play scripts/smoke-test.sh      # Play build, 105 checks
+scripts/smoke-test.sh                  # TEST emulator: full build, 123 checks, about 20 minutes
+FLAVOR=play scripts/smoke-test.sh      # Play build, 120 checks
 # add VERIFIER=1 VERIFIER_LOG=<server log> for the device check: 7 more checks
 ```
 
@@ -377,7 +377,52 @@ adb: `adb logcat -s TrapStore TrapAlarm Quarantine`. The smoke test makes the te
 | 2. **Turn on Phone Shield**, agree, accept Android's VPN dialog | Two VPNs run (vault and personal); a known scam site doesn't open in the personal browser |
 | 3. **Panic: cut internet for all apps** | No personal app has internet; the emergency steps open. **Turn off panic mode** brings it back |
 | 4. In WhatsApp, share a message with a link to Secure Vault ("Check with Secure Vault") | "Dangerous", "Suspicious" or "No known problems" with reasons; **Open in vault** opens it in a vault browser after a confirm dialog |
-| 5. Share a PDF the same way | **Open in vault** opens it with a vault app; an APK gets a warning and no open button |
+| 5. Share a PDF the same way | Safe Opener opens: with a vault it asks **Open in the vault (best)** or **Open here, sealed off**; an APK gets "Stopped" and no open button |
+
+### F31. Safe Opener
+
+| Step | Expected |
+|---|---|
+| 1. Rename an APK to `invoice.pdf`, send it to yourself in WhatsApp, tap it, **Open with > Secure Vault** | Red "Stopped: this is not a normal file", "It says it is a PDF, but it is really a program". Nothing is kept |
+| 2. Open a real PDF the same way | A short "Making a clean copy: page 1 of N", then the viewer with "Clean copy: only the pictures of the pages". Pinch to zoom. A screenshot gives a black picture |
+| 3. A photo with location (EXIF) > **Share clean copy** > send it to yourself, check its details | No location, no camera data: it is a new JPEG |
+| 4. **Test my protection** | "The file viewer is sealed off: no internet, no app files, no contacts, no photos" |
+| 5. `adb shell run-as <pkg> ls files/safe/*/` | Only `.sve` files (encrypted; they start with `SVE1`) |
+| 6. A video from the gallery | Plays; shows "Kept encrypted" |
+
+### F32. UPI QR guard
+
+| Step | Expected |
+|---|---|
+| 1. **Scan QR** on a shop's QR | "Paying this SENDS ... to <shop name>"; green or amber; **Pay with my UPI app** opens your UPI app |
+| 2. Make a QR of `upi://pay?pa=9876543210@ybl&pn=Refund&am=4999&tn=receive refund`, screenshot it, **QR from a photo** | Red "STOP: likely a scam", "A payment QR never gives you money" |
+| 3. Turn on **Check UPI payment links first**, tap a `upi://pay` link in a chat, choose Secure Vault | The same check before any UPI app opens |
+| 4. Phone language Hindi | The two key lines (who gets how much; "only for sending money") are in Hindi |
+
+### F33. Safety score, live blocks, Test my protection
+
+| Step | Expected |
+|---|---|
+| 1. Fresh install, no vault | Low score, "Create your vault" and "Turn on the Shield" with **Fix** buttons |
+| 2. Turn on the Shield, open a few sites | "Just blocked: <name> ... seconds ago" appears and updates; "N blocked today" grows |
+| 3. **Test my protection** with the Shield on | Every line turns green one by one; "A test scam site is blocked" |
+| 4. Turn the Shield off, test again | The Shield lines fail or say "Needs the Shield"; the viewer and encryption lines still pass |
+
+### F34. Screen-share scam alarm and family helper
+
+| Step | Expected |
+|---|---|
+| 1. **Choose a person** in the scam card | Android's contact picker; the card shows the name and number |
+| 2. With the Shield on, install AnyDesk, start it, then open a bank or UPI app within 30 minutes | Alert "Stop: someone may be watching your screen" with **Call <name>** |
+| 3. Repeat at once | No second alert for 10 minutes |
+| 4. Android 15+: start screen recording, open Secure Vault | Red banner "Your screen is being recorded or shared" |
+
+### F35. Quick Settings tile and widget
+
+| Step | Expected |
+|---|---|
+| 1. Add the **Shield** tile, tap it | Phone Shield turns on (first time: the app opens for Android's VPN question); subtitle "N blocked today" |
+| 2. Add the widget | Shield status and counts; **Scan QR** opens the scanner |
 
 ---
 
@@ -404,7 +449,7 @@ time on what machines can't judge (does it feel right, does it work on a Xiaomi)
 |---|---|---|
 | Unit | Storage-limit rules and check timing (`QuotaPolicy`), hostile package names (`PackageNames`), permission groups, packet building and checksums, DNS parsing and blocking, the binary block-list format, the TCP/UDP relay against real local sockets (including a UDP-flood starvation test), install-source classification (`AppOrigin`), risk score, root signs, the unknown-app rules (`UntrustedRules`: who gets paused, resumed, blocked), security-update age (`PatchAge`), the per-app firewall (`Firewall`: home-network address ranges, the three modes, DNS; and inside the relay: refused connections, blocked DNS and UDP, cutting open connections after a change), the network-activity summary (`NetActivity`: names for connections, direct addresses, pruning, the saved file, hostile host names) | **Done: 131 tests** in `app/src/test`, run for both flavors |
 | Instrumented | Each screen shows the right state for a fake vault (paused app, blocked permission, no usage access) | Next step (needs the refactor below) |
-| Device smoke | The vault really gets every Android rule; the personal side forwards requests; hostile input is refused; the scanner flags an adb install; the Shield connects, filters, catches 8.8.8.8, blocks IPv6 and (strict) port 853; the alarm locks a vault with a PIN; keyboards, notification readers, unknown sources and content protection are locked down; an app from an unknown source is paused while the Shield is off and runs again when it is on; the per-app firewall cuts a No-internet app off (web, direct IP and DNS), keeps the internet but not the local network for No home network, and goes back to Normal; the release manifest is right for each flavor; traps catch and quarantine the app that uses them; Auto-protect stops an app built like spy malware and only warns after Release; panic, fake contacts, report card, link check, Spy check and Phone Shield work | **Done**: `scripts/smoke-test.sh`, 108 checks (full) / 105 (Play), 7 more with the device check; all green on Android 16 (13 Dec 2026), and the phone restarted cleanly twice after Delete vault. **GitHub CI, 14 Dec 2026: all green on API 30, 33, 34, 35 and 36 (full) and 36 (Play)**: 101 / 107 / 106 / 108 / 108 / 105 checks (older versions skip what they don't have, such as network activity before Android 12) |
+| Device smoke | The vault really gets every Android rule; the personal side forwards requests; hostile input is refused; the scanner flags an adb install; the Shield connects, filters, catches 8.8.8.8, blocks IPv6 and (strict) port 853; the alarm locks a vault with a PIN; keyboards, notification readers, unknown sources and content protection are locked down; an app from an unknown source is paused while the Shield is off and runs again when it is on; the per-app firewall cuts a No-internet app off (web, direct IP and DNS), keeps the internet but not the local network for No home network, and goes back to Normal; the release manifest is right for each flavor; traps catch and quarantine the app that uses them; Auto-protect stops an app built like spy malware and only warns after Release; panic, fake contacts, report card, link check, Spy check and Phone Shield work | **Done**: `scripts/smoke-test.sh`, 123 checks (full) / 120 (Play; the 15 Safe Opener, self-test and UPI checks are new in v1.4), 7 more with the device check; all green on Android 16 (13 Dec 2026), and the phone restarted cleanly twice after Delete vault. **GitHub CI, 14 Dec 2026: all green on API 30, 33, 34, 35 and 36 (full) and 36 (Play)**: 101 / 107 / 106 / 108 / 108 / 120 checks (older versions skip what they don't have, such as network activity before Android 12) |
 | Manual | Real setup flow, isolation on each OEM, reboot, battery saver | Checklist in Part 1 |
 
 **Rule of thumb:** when you fix a bug, first write the test that fails because of it, and check that it fails

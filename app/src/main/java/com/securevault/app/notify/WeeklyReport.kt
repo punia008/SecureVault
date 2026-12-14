@@ -53,7 +53,18 @@ object WeeklyReport {
                 spyApps = SpyCheck.scan(ctx).count { it.level == SpyLevel.DANGER },
             )
         }
-        Notifications.weekly(ctx, WeeklyText.title(week), WeeklyText.body(week))
-        p.edit { putLong("last", now); putLong("blocked_at_last", total) }
+        val files = com.securevault.app.safe.SafeStats.stoppedCount(ctx)
+        val qrs = com.securevault.app.upi.UpiGuard.scams(ctx)
+        val alarms = com.securevault.app.scam.ScamWatch.alarms(ctx)
+        val full = week.copy(
+            filesStopped = (files - p.getInt("files_at_last", 0)).coerceAtLeast(0),
+            scamQrs = (qrs - p.getInt("qrs_at_last", 0)).coerceAtLeast(0),
+            scamAlarms = (alarms - p.getInt("alarms_at_last", 0)).coerceAtLeast(0),
+        )
+        Notifications.weekly(ctx, WeeklyText.title(full), WeeklyText.body(full))
+        p.edit {
+            putLong("last", now); putLong("blocked_at_last", total)
+            putInt("files_at_last", files); putInt("qrs_at_last", qrs); putInt("alarms_at_last", alarms)
+        }
     }
 }

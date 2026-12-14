@@ -1,8 +1,11 @@
-# Secure Vault (v1.3)
+# Secure Vault (v1.4)
 
 An Android app that creates a locked **vault** (an Android work profile), puts apps inside it, and guards
 them: rules, a VPN with encrypted DNS and ad/malware blocking, a scanner for apps from unknown sources, and
 a break-in alarm, and a device check judged by your own small server ([server/](server/README.md)).
+v1.4 adds Safe Opener (open shared files in a sealed viewer), a UPI QR guard, a screen-share scam
+alarm, a safety score with "Test my protection", a Quick Settings tile, a home-screen widget and Hindi
+for the danger warnings.
 Built from the "Android secure vault app guide".
 
 Screenshots: [docs/screenshots](docs/screenshots). Test plan: [TESTING.md](TESTING.md).
@@ -11,6 +14,13 @@ Screenshots: [docs/screenshots](docs/screenshots). Test plan: [TESTING.md](TESTI
 
 | Area | What you get |
 |---|---|
+| **Safety score and live proof** (both sides) | The top of the home screen: a 0-100 score from things you can see and fix (vault, Shield, screen lock, spy apps, unchecked apps, security update, root, traps, quarantine, UPI link check), each with a **Fix** button. A real danger (spy app, root, an app in quarantine) keeps the score under 50. Shows what was blocked today, by name ("Just blocked: ... 2 min ago"), harmful files stopped, scam QRs caught and apps caught by traps. |
+| **Test my protection** | Runs real checks now and shows each one pass or fail: the Shield runs; a test scam site (`shield-selftest.securevault.invalid`, blocked by every Shield) is answered "nowhere"; normal sites still work; the sealed file viewer tries to reach the internet, the app's own files, contacts and storage and is refused each time; stored files are encrypted with a hardware-backed key; screen lock; no root signs. |
+| **Safe Opener** (both sides) | "Open with" / Share / the **Open a file safely** button for photos, PDFs, videos, sounds, text and email attachments. Reads the file's first bytes to see what it **really** is: an app (APK, DEX, Linux or Windows program, script) posing as a PDF or photo, or a name like `bill.pdf.apk`, is **stopped** and never opened or kept. Photos and PDFs are opened only in a **sealed viewer**: an Android isolated process with no internet, no storage, no contacts and no access to the app's files. It sends back only pixels; the app keeps a **clean copy** (pictures of the pages: no links, scripts, forms or hidden data, no photo location) and the original is not kept. Videos and sounds are kept encrypted and played from there. Web pages and SVGs are shown as plain text. Everything is stored **encrypted** (AES-GCM, a per-file key locked by a key in Android's hardware-backed Keystore) with no "open with" to other apps; screenshots of the viewer are blocked. **Share clean copy** makes a new PDF/JPEG from the page pictures. **Check online** opens VirusTotal with the file's SHA-256 fingerprint (never the file), only when the user taps it. On the personal side, with a vault, you can send it to the vault's own viewer instead. Word, Excel, ZIP: explained, and offered to a vault app. |
+| **UPI QR guard** (both sides) | **Scan QR** (Google's scanner; no camera permission for this app) or **QR from a photo** (a screenshot from WhatsApp; the picture is decoded in the sealed viewer). Says in plain words: "Paying this SENDS ₹4,999 from your account to ...". Flags "scan to receive" scams (refund, prize, cashback, KYC, job... in the note, also in Hindi), mandates (automatic payments), missing or fake UPI IDs, very large amounts, a person's phone-number ID posing as a shop. **Don't pay** is the big button; **Pay with my UPI app** hands over to your UPI app. Optional: **Check UPI payment links first** (off by default): pick Secure Vault when a `upi://` link opens, and it checks before your UPI app opens. |
+| **Screen-share scam alarm** (both sides, needs the Shield) | The "bank/courier/police" caller asks you to install AnyDesk or TeamViewer, then watches you type your PIN. From the Shield's lookups (no extra permission): a remote-control app talked to its servers, then a bank or UPI app opens, within 30 minutes; or you are on a call while a remote-control app is installed and a bank opens. A loud alert says to hang up, with a **Call <family member>** button. **Family helper**: pick one person (only that number is read; stays on the phone). Android 15+: a red banner while this app's screen is being recorded or shared. |
+| **Quick Settings tile and widget** | Tile: Phone Shield on/off with today's block count. Widget: Shield status, blocked today, stopped files and scam QRs, and a **Scan QR** button. |
+| **Hindi** (partly) | Danger warnings (scam QR, stopped file, scam alarm, screen recording), the protection card and the menu names are in Hindi when the phone (or, on Android 13+, the app's own language setting) is Hindi. The rest is still English. |
 | **Vault** | Created with Android's own setup screens, after a pre-flight check (another work profile, OEM clone-app features). The app is the vault's Profile Owner. |
 | **Add any app** | From the personal app list, from Play Store inside the vault, or by switching on preinstalled apps. **Full build only:** copy an app's APK from the personal side into the vault. Android always asks you to confirm an install; nothing installs silently. Apps that came from an app store go through Play Store instead, so the store keeps updating them. |
 | **Unknown-app scanner** (personal side) | Checks every 15 minutes and when you open the app. Flags apps that were not installed by an app store (sideloaded, installed with a computer, or from an unknown store), with a risk score: accessibility, notification access, device admin or SMS access = high risk. Notifies you about new ones. For each: **Move to vault**, **Remove**, or **I trust it**. After a move it offers to remove the personal copy. |
@@ -34,8 +44,8 @@ Screenshots: [docs/screenshots](docs/screenshots). Test plan: [TESTING.md](TESTI
 | **Fake contacts** (vault) | 25 made-up people in the vault's own address book for apps that demand contacts. Every number is invalid (+91 0...), so nobody real can be harassed. |
 | **Big upload alarm** (vault) | Android's per-app data counters (readable by the profile owner): alert above 200 MB in 24 h, or 30 MB for apps from unknown sources. "Normal for this app" mutes it. |
 | **Sleep hours** (vault) | Night / Work / Study presets: vault apps paused in those hours, within 15 minutes. |
-| **Weekly safety report** | One notification a week from each side: blocked, caught, quarantined, risky, spy apps. |
-| **Check with Secure Vault** (share menu) | Share a link: checked on the phone against the Shield's lists and scam signs (fake bank names, APK downloads, short links, look-alike letters, risky endings). "Dangerous", "Suspicious" or "No known problems", never "safe". Share a file or link: open it in the vault, where its apps can't see personal data. |
+| **Weekly safety report** | One notification a week from each side: blocked, caught, quarantined, risky, spy apps, harmful files stopped, scam QRs caught, scam alarms. |
+| **Check with Secure Vault** (share menu) | Share a link: checked on the phone against the Shield's lists and scam signs (fake bank names, APK downloads, short links, look-alike letters, risky endings). "Dangerous", "Suspicious" or "No known problems", never "safe". Share a link: open it in the vault, where its apps can't see personal data. Share a file: Safe Opener. |
 | **Old security update warning** | A card on the vault screen when the phone's last security update is 90+ days old (stronger wording at 180+). Old phones have known holes that let malware break out of any sandbox. |
 | **Device check** (needs the server) | The phone's secure hardware signs what it sees (bootloader locked? verified boot? which app? security patch), bound to a one-time challenge; Google Play Integrity adds its verdict. The [vault verifier](server/README.md) checks it all against Google's roots and revocation list and returns a signed verdict: Passed, Warning or Failed, with reasons in plain words. Root hiders that fool on-phone checks can't fake this. Runs when the vault opens (once a day) or on demand. Hidden in builds without a server. |
 | **Lock vault now / Delete vault** | Panic lock (key out of memory) and full removal of the vault. |
@@ -51,6 +61,10 @@ Screenshots: [docs/screenshots](docs/screenshots). Test plan: [TESTING.md](TESTI
 - **Android bug (seen on Android 16):** after an in-place update of this app while lockdown is on, vault apps can stay offline until the phone restarts (a stale kernel rule). The app detects this within about a minute and shows "Vault apps are offline: restart your phone".
 - **Alarm alert timing:** Android deletes a locked vault's notifications and blocks background screens, so the break-in alert appears when you unlock the vault, not at the moment it locks.
 - **APK copies don't update themselves.** Apps from a store go through Play Store in the vault for that reason.
+- **Safe Opener is not magic.** The sealed viewer keeps a booby-trapped photo or PDF away from your data and the internet, but a flaw in Android's kernel itself could still escape any app sandbox: keep the phone updated. Videos and sounds are decoded by Android's own locked-down media process, not by our sealed viewer. Word, Excel and ZIP files are not shown (yet). A clean copy has no clickable links and no selectable text. Password-protected PDFs can't be opened. Only the first 300 pages are kept.
+- **The scam alarm sees website lookups only.** It needs the Shield on. A remote-control app that hides its lookups (its own encrypted DNS) is caught only in strict mode. It warns; it can't stop a call.
+- **The UPI guard can't see inside other apps.** It checks a QR you scan with it, a picture you pick, or a `upi://` link you choose to open with it. A QR scanned inside your UPI app goes straight to that app. The camera scanner needs Google Play services.
+- **Pinned connection:** the device check only trusts Google's certificate authorities for a `*.run.app` server. If you put the server behind your own domain, set `-PverifierPins=sha256/...` (see `VerifierPins.kt`).
 
 ## Builds
 
@@ -62,7 +76,7 @@ Screenshots: [docs/screenshots](docs/screenshots). Test plan: [TESTING.md](TESTI
 Change `applicationId` in `app/build.gradle.kts` to your own package name before publishing.
 
 ```bash
-./gradlew testPlayDebugUnitTest testFullDebugUnitTest   # 163 unit tests per flavor
+./gradlew testPlayDebugUnitTest testFullDebugUnitTest   # 208 unit tests per flavor
 ./gradlew lintPlayRelease lintFullRelease               # 0 errors expected
 ./gradlew assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease
 ```
@@ -78,8 +92,8 @@ service and Data safety forms).
 On a **test** emulator or test phone (it installs a test app, sets a vault PIN and trips the alarm):
 
 ```bash
-scripts/smoke-test.sh               # full build: 108 checks (7 more with VERIFIER=1, the device check)
-FLAVOR=play scripts/smoke-test.sh   # Play build: 105 checks (7 more with VERIFIER=1)
+scripts/smoke-test.sh               # full build: 123 checks (7 more with VERIFIER=1, the device check)
+FLAVOR=play scripts/smoke-test.sh   # Play build: 120 checks (7 more with VERIFIER=1)
 ```
 
 It creates a vault with adb, then checks the vault rules, hostile input, the scanner, the Shield end to end

@@ -81,7 +81,8 @@ object AppFirewall {
         }
 
         override fun watches(name: String) =
-            com.securevault.app.trap.Traps.isTrapHost(name) || threats?.isBlocked(name) == true
+            com.securevault.app.trap.Traps.isTrapHost(name) || com.securevault.app.scam.ScamRules.watches(name) ||
+                threats?.isBlocked(name) == true
 
         override fun onWatched(uid: Int, name: String) {
             val shield = com.securevault.app.net.Shield.title(ctx)
@@ -89,6 +90,9 @@ object AppFirewall {
                 runCatching {
                     if (com.securevault.app.trap.Traps.isTrapHost(name)) {
                         com.securevault.app.trap.TrapAlarm.tripped(ctx, uid = uid, pkg = null, host = name, via = shield)
+                    } else if (com.securevault.app.scam.ScamRules.watches(name)) {
+                        // A remote-control session, or a bank opening: the screen-share scam check.
+                        com.securevault.app.scam.ScamWatch.onLookup(ctx, name)
                     } else {
                         com.securevault.app.apps.AutoProtect.threat(ctx, uid = uid, pkg = null, host = name, via = shield)
                     }

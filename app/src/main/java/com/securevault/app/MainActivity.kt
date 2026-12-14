@@ -17,6 +17,11 @@ class MainActivity : ComponentActivity() {
     private val resumeTick = mutableIntStateOf(0)
     private val openPkg = mutableStateOf<String?>(null)
     private val openShield = mutableStateOf(false)
+    /** Android 15+: true while this screen is being recorded or shared (screen-share scams). */
+    private val recorded = mutableStateOf(false)
+    private val recordingCallback = java.util.function.Consumer<Int> { state ->
+        recorded.value = state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +31,8 @@ class MainActivity : ComponentActivity() {
         val isVault = Vault.isVaultCopy(this)
         setContent {
             SecureVaultTheme {
+                androidx.compose.foundation.layout.Column {
+                if (recorded.value) com.securevault.app.ui.RecordingBanner()
                 if (isVault) {
                     VaultScreen(
                         resumeTick = resumeTick.intValue,
@@ -41,8 +48,24 @@ class MainActivity : ComponentActivity() {
                         onOpenShieldHandled = { openShield.value = false },
                     )
                 }
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            runCatching {
+                val state = windowManager.addScreenRecordingCallback(mainExecutor, recordingCallback)
+                recordingCallback.accept(state)
+            }
+        }
+    }
+
+    override fun onStop() {
+        if (android.os.Build.VERSION.SDK_INT >= 35) runCatching { windowManager.removeScreenRecordingCallback(recordingCallback) }
+        super.onStop()
     }
 
     override fun onResume() {

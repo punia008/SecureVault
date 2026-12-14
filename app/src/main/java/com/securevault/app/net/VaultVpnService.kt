@@ -187,6 +187,7 @@ class VaultVpnService : VpnService() {
         thread(name = "vault-autoprotect") { runCatching { AutoProtect.checkApps(this) } }
         CanaryWatch.start(this)
         status = Status.ON
+        runCatching { com.securevault.app.proof.ProtectionWidget.update(this) }
     }
 
     private fun readLoop(pfd: ParcelFileDescriptor, e: TunEngine) {
@@ -281,6 +282,7 @@ class VaultVpnService : VpnService() {
             ShieldSettings(this).addBlocked(now - savedBlocked)
             savedBlocked = now
         }
+        runCatching { com.securevault.app.proof.ProtectionWidget.update(this) }
     }
 
     private fun loadLists() {
@@ -310,6 +312,7 @@ class VaultVpnService : VpnService() {
         resolver = null
         saveCounters()
         status = Status.OFF
+        runCatching { com.securevault.app.proof.ProtectionWidget.update(this) }
         if (cutOff) {
             cutOff = false
             Notifications.cancelShieldCutOff(this)

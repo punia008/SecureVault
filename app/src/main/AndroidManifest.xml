@@ -34,6 +34,9 @@
         <package android:name="com.android.vending" />
     </queries>
 
+    <!-- Android 15+: lets the app see that its own screen is being recorded or shared (scam warning). -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
+
     <application
         android:name=".VaultApp"
         android:allowBackup="false"
@@ -43,6 +46,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.SecureVault">
 
@@ -138,6 +142,96 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- Safe Opener: "Open with" (email attachments, files apps) and the in-app picker. Checks what a file
+             really is, stops programs posing as files, and opens the rest in the sealed viewer. -->
+        <activity
+            android:name=".safe.SafeOpenActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/safe_open_label"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SecureVault">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/msword" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <!-- An app file tapped in a chat or downloads: we show what it is before anything installs it. -->
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".safe.SafeViewerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.SecureVault" />
+
+        <!-- The sealed viewer: an isolated process (no internet, no storage, no permissions, no app files). -->
+        <service
+            android:name=".safe.SafeRenderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":sealed" />
+
+        <!-- UPI guard: "who gets the money, how much" before paying. -->
+        <activity
+            android:name=".upi.UpiCheckActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SecureVault" />
+        <!-- Payment links ("upi://pay?...") tapped in chats. Off until the user turns it on. -->
+        <activity-alias
+            android:name=".upi.UpiLinkGuard"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/upi_guard_label"
+            android:targetActivity=".upi.UpiCheckActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="upi" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Quick Settings tile: Shield on/off. -->
+        <service
+            android:name=".proof.ShieldTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- Home-screen widget. -->
+        <receiver
+            android:name=".proof.ProtectionWidget"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_protection_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

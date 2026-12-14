@@ -26,6 +26,8 @@ class DnsResolver(
         if (q.name == FIREFOX_CANARY) return Dns.nxDomain(query, q)
         // Trap names: answered here, never sent upstream (TrapAlarm learns who asked, from the tunnel).
         if (com.securevault.app.trap.Traps.isTrapHost(q.name)) return Dns.nxDomain(query, q)
+        // "Test my protection": always blocked, never sent upstream, not counted as a real block.
+        if (q.name == SELF_TEST_HOST) return Dns.blockedResponse(query, q)
         val list = blocklist()
         if (list.isBlocked(q.name)) {
             stats.blocked(q.name)
@@ -64,6 +66,8 @@ class DnsResolver(
 
     companion object {
         const val FIREFOX_CANARY = "use-application-dns.net"
+        /** Blocked by every Shield, so the app can prove the filter works (see SelfTest). */
+        const val SELF_TEST_HOST = "shield-selftest.securevault.invalid"
         private const val NEGATIVE_TTL_S = 60L
         private const val MIN_TTL_S = 30L
         private const val MAX_TTL_S = 3600L
@@ -106,18 +110,21 @@ class DnsStats {
     val queries = AtomicLong()
     val blockedCount = AtomicLong()
     val failures = AtomicLong()
-    private val recent = ArrayDeque<String>()
+    private val recent = ArrayDeque<Pair<String, Long>>()
 
     fun blocked(name: String) {
         blockedCount.incrementAndGet()
         synchronized(recent) {
-            recent.remove(name)
-            recent.addFirst(name)
+            recent.removeAll { it.first == name }
+            recent.addFirst(name to System.currentTimeMillis())
             while (recent.size > RECENT) recent.removeLast()
         }
     }
 
-    fun recentBlocked(): List<String> = synchronized(recent) { recent.toList() }
+    fun recentBlocked(): List<String> = synchronized(recent) { recent.map { it.first } }
+
+    /** Newest first, with the time of the last block. For the live list on the home screen. */
+    fun recentBlockedWithTime(): List<Pair<String, Long>> = synchronized(recent) { recent.toList() }
 
     private companion object {
         const val RECENT = 50

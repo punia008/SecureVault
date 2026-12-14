@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hindi. So far: the danger warnings, the protection card and the menu names; the rest of the app is still English. -->
+<resources>
+    <string name="protect_good">आप अच्छी तरह सुरक्षित हैं</string>
+    <string name="protect_almost">बस थोड़ा और</string>
+    <string name="protect_attention">आपके ध्यान की ज़रूरत है</string>
+    <string name="protect_score">सुरक्षा स्कोर 100 में से %1$d</string>
+    <string name="protect_test">मेरी सुरक्षा जाँचें</string>
+    <string name="protect_blocked_today">आज रोके गए</string>
+    <string name="protect_just_blocked">अभी रोका गया</string>
+    <string name="warn_upi_stop">रुकिए: यह धोखा लगता है</string>
+    <string name="warn_upi_rule">QR स्कैन करना या UPI PIN डालना सिर्फ़ पैसे भेजने के लिए होता है। पैसे पाने के लिए इनकी कभी ज़रूरत नहीं होती।</string>
+    <string name="warn_upi_send">इसे पे करने से %1$s आपके खाते से %2$s को चले जाएँगे।</string>
+    <string name="warn_upi_send_open">यह QR आपके खाते से %1$s को पैसे भेजता है। रकम आप डालेंगे।</string>
+    <string name="warn_upi_dont_pay">पे न करें</string>
+    <string name="warn_file_stopped">रोका गया: यह सामान्य फ़ाइल नहीं है</string>
+    <string name="warn_file_stopped_help">इसे न खोला गया, न सेव किया गया। जिस मैसेज में यह आया उसे डिलीट करें और किसी दूसरे ऐप में न खोलें। अगर किसी जान-पहचान वाले ने भेजा है, तो उन्हें फ़ोन करें: उनका फ़ोन हैक हो सकता है।</string>
+    <string name="warn_scam_title">रुकिए: कोई आपकी स्क्रीन देख रहा हो सकता है</string>
+    <string name="warn_scam_text">एक रिमोट-कंट्रोल ऐप (जैसे AnyDesk) चला था, और अब बैंक या पेमेंट ऐप खुल रहा है। अगर फ़ोन पर किसी ने यह करने को कहा है, तो कॉल काट दें। आपका बैंक कभी ऐसा नहीं कहता।</string>
+    <string name="warn_scam_call_title">सावधान: बैंक खोलते समय आप कॉल पर हैं</string>
+    <string name="warn_recording">आपकी स्क्रीन रिकॉर्ड या शेयर हो रही है। अगर किसी ने स्क्रीन शेयर करने को कहा है, तो अभी बंद करें: वे आपका PIN भी देख सकते हैं।</string>
+    <string name="share_check_label">Secure Vault से जाँचें</string>
+    <string name="safe_open_label">सुरक्षित खोलें</string>
+    <string name="upi_guard_label">पहले भुगतान जाँचें (Secure Vault)</string>
+    <string name="widget_scan">QR स्कैन</string>
+    <string name="widget_description">शील्ड की स्थिति, आज क्या रोका गया, और QR स्कैन</string>
+    <string name="tile_label">शील्ड</string>
+    <string name="support_message">Secure Vault ने रोका: यह ऐप अपनी स्टोरेज सीमा तक पहुँच गया। जगह खाली करने या सीमा बढ़ाने के लिए वॉल्ट में Secure Vault खोलें।</string>
+    <string name="vault_name">वॉल्ट</string>
+</resources>

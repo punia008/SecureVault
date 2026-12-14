@@ -34,6 +34,7 @@ object Notifications {
     private const val ID_TRAP = 7
     private const val ID_WEEKLY = 8
     private const val ID_PANIC = 9
+    private const val ID_SCAM = 10
 
     fun createChannels(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannels(
@@ -221,6 +222,27 @@ object Notifications {
                 .setAutoCancel(true)
                 .build(),
         )
+    }
+
+    /** Screen-share scam: a remote-control session and then a bank app. One tap to call family. */
+    fun scamAlarm(ctx: Context, title: String, text: String, helper: com.securevault.app.scam.FamilyHelper.Person?) {
+        val b = Notification.Builder(ctx, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setContentIntent(openApp(ctx, null))
+            .setAutoCancel(true)
+        if (helper != null) {
+            val dial = PendingIntent.getActivity(
+                ctx, -3,
+                Intent(Intent.ACTION_DIAL, android.net.Uri.fromParts("tel", helper.number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(Notification.Action.Builder(null, "Call ${helper.name}", dial).build())
+        }
+        post(ctx, ID_SCAM, b.build())
     }
 
     /** The spy check found an app that can watch the user. High priority: this can't wait. */

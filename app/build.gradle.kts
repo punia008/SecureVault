@@ -32,8 +32,8 @@ android {
         applicationId = "com.securevault.app"
         minSdk = 30 // getInstallSourceInfo and CrossProfileApps features need API 30
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.3.0"
+        versionCode = 4
+        versionName = "1.4.0"
 
         // Device check server (server/ in this repo). Set in ~/.gradle/gradle.properties or with -P:
         //   verifierUrl=https://vault-verifier-xxxx.a.run.app   verifierPublicKey=<from the server log>
@@ -41,6 +41,8 @@ android {
         // Empty = the device check is hidden.
         buildConfigField("String", "VERIFIER_URL", "\"${prop("verifierUrl")}\"")
         buildConfigField("String", "VERIFIER_PUBLIC_KEY", "\"${prop("verifierPublicKey")}\"")
+        // Optional: certificate pins for a custom domain ("sha256/...,sha256/..."). *.run.app is pinned to Google's CAs.
+        buildConfigField("String", "VERIFIER_PINS", "\"${prop("verifierPins")}\"")
         buildConfigField("long", "PLAY_CLOUD_PROJECT", "${prop("playCloudProject").ifEmpty { "0" }}L")
     }
 
@@ -104,6 +106,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 }
 
@@ -118,6 +121,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.play.integrity)
+    implementation(libs.zxing.core) // reads QR codes from pictures (pixels from the sealed viewer)
+    implementation(libs.play.code.scanner)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.json) // org.json is part of Android, but not of plain JVM unit tests

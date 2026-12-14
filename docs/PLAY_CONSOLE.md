@@ -63,6 +63,10 @@ The manifest declares these. Play Console asks for each type, what it does and o
 | `READ_CONTACTS` / `WRITE_CONTACTS` | Vault copy only: writes decoy contacts and one trap contact into the vault's own address book (when the user turns on traps or fake contacts), and removes them later. The personal copy never asks for these and never reads the user's contacts. | **Check** the form. Contacts are not in Play's special "permissions declaration" list (that is SMS and call log), but the Data safety form must still be right: these contacts are made up by the app and stay on the phone. |
 | Device admin / profile owner | The vault copy is the work profile's **profile owner** (created when the user sets up the vault). It uses Android's policy rules to keep the vault apart: no copy-paste or sharing across, only system keyboards and no accessibility services in the vault, blocked screenshots, pausing apps, per-app permissions, the PIN rule, and locking or deleting the vault. `device_admin.xml` lists `limit-password`, `force-lock` and `wipe-data`. | "The app creates a separate work profile (the vault) and manages only that profile. It cannot manage or wipe the user's personal side. Wipe means deleting the vault, which the user starts." **Check** Play's current Device Administrator / Android Enterprise policy text: it has changed in the past, and Play may ask why the app is not an enterprise (company) app. |
 
+| `DETECT_SCREEN_RECORDING` (Android 15+) | A "normal" permission (no declaration): Android tells the app when **its own** screen is being recorded or shared, so it can warn about screen-share scams. It can't see other apps' screens. | Nothing to declare. |
+| No `CAMERA` | QR scanning uses Google's code scanner (Play services shows the camera, the app gets only the decoded text), or a picture the user picks with Android's photo picker. | Nothing to declare. |
+| `upi:` link handler (off by default) | An activity alias the user turns on ("Check UPI payment links first"). It shows who gets the money and hands over to the user's own UPI app; it never pays by itself. | Explain in the review notes; show it in the video. |
+
 ## 5. Data safety form
 
 What leaves the phone, and to whom (everything else stays on the phone):
@@ -72,10 +76,13 @@ What leaves the phone, and to whom (everything else stays on the phone):
 | Domain names that vault apps look up (and personal-side apps, when Phone Shield is on) | The DNS provider the user picks (Quad9 by default), encrypted | To answer DNS questions after the filter allows them | **Check.** Likely "Web browsing history → shared? No (sent to a service provider acting for the app) / collected? Yes, not stored by us, processed in transit, required while the Shield is on". Read Google's definitions of "collected" and "shared" carefully. |
 | Device check: hardware attestation (bootloader state, verified boot, app identity, security patch level) and a Play Integrity token | **Your** verifier server (`server/`), and Google for Play Integrity | To tell the user whether the phone is in a trusted state | Only if you build with a verifier URL. **Check:** likely "App info and performance / Device or other IDs" depending on Google's definitions. The server has no database (challenges are signed, not stored), but **Cloud Run keeps request logs** (time, IP address): set a short log retention and say so. |
 | Block lists | Downloaded from public list sites (jsDelivr / GitHub). Nothing about the user is sent. | Filtering | Not user data. |
+| QR codes scanned with the camera | Google's code scanner (Google Play services, ML Kit) decodes the picture on the phone. Google says its ML Kit APIs may send **diagnostic and usage data** to Google. | QR scanning | **Check** Google's ML Kit "Data disclosure" page and copy its answer into the form. The QR content itself stays on the phone. |
+| A file's SHA-256 fingerprint | VirusTotal, **only** if the user taps "Check online" and confirms; it opens in the user's browser | To see whether virus scanners know the file | User-started, in the browser, not sent by the app. **Check** whether Google counts this; probably not collected. |
 
 **Stays on the phone, never sent:** the installed-app list, the scanner's ratings, network activity
 records, link checks (checked against the downloaded lists on the phone), trap and decoy data, panic
-and sleep settings, the break-in alarm, all vault data.
+and sleep settings, the break-in alarm, all vault data, files opened with Safe Opener (encrypted on the
+phone), UPI checks, scam-alarm signals and the family helper's name and number.
 
 - **Encryption in transit:** yes (DNS-over-HTTPS; HTTPS to the verifier).
 - **Can users delete their data?** Data on the phone: yes (turn features off, delete the vault, or
