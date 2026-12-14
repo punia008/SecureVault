@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.SecureVault" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.SecureVault.Translucent" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

@@ -1,0 +1,21 @@
+# Build output and caches (app and server)
+build/
+.gradle/
+.kotlin/
+.externalNativeBuild
+.cxx
+/captures
+
+# Machine-specific
+local.properties
+*.iml
+/.idea/
+.DS_Store
+
+# Signing keys and secrets: never commit
+*.jks
+*.keystore
+*.p12
+keystore.properties
+.env
+.env.*

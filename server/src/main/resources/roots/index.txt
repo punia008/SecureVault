@@ -1,0 +1,5 @@
+# Google hardware attestation roots (trust anchors), from
+# https://developer.android.com/privacy-and-security/security-key-attestation (checked 9 December 2026).
+# Older copies of the RSA root (2016, 2019, 2021) carry the same key, so they are covered by the first file.
+google-root-rsa-f92009e853b6b045.pem
+google-root-ecdsa-p384-ca1.pem

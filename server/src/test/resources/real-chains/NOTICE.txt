@@ -1,0 +1,3 @@
+Real key attestation chains from Google's verifier test data:
+https://github.com/android/keyattestation/tree/main/testdata (Apache License 2.0, Copyright Google LLC).
+File names: <device>_<sdk>_<file>. Each .json is Google's own reading of the matching .pem.

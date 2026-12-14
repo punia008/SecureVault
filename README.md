@@ -1,0 +1,102 @@
+# Secure Vault (v1.3)
+
+An Android app that creates a locked **vault** (an Android work profile), puts apps inside it, and guards
+them: rules, a VPN with encrypted DNS and ad/malware blocking, a scanner for apps from unknown sources, and
+a break-in alarm, and a device check judged by your own small server ([server/](server/README.md)).
+Built from the "Android secure vault app guide".
+
+Screenshots: [docs/screenshots](docs/screenshots). Test plan: [TESTING.md](TESTING.md).
+
+## What it does
+
+| Area | What you get |
+|---|---|
+| **Vault** | Created with Android's own setup screens, after a pre-flight check (another work profile, OEM clone-app features). The app is the vault's Profile Owner. |
+| **Add any app** | From the personal app list, from Play Store inside the vault, or by switching on preinstalled apps. **Full build only:** copy an app's APK from the personal side into the vault. Android always asks you to confirm an install; nothing installs silently. Apps that came from an app store go through Play Store instead, so the store keeps updating them. |
+| **Unknown-app scanner** (personal side) | Checks every 15 minutes and when you open the app. Flags apps that were not installed by an app store (sideloaded, installed with a computer, or from an unknown store), with a risk score: accessibility, notification access, device admin or SMS access = high risk. Notifies you about new ones. For each: **Move to vault**, **Remove**, or **I trust it**. After a move it offers to remove the personal copy. |
+| **Vault Shield** (VPN) | For vault apps only. Encrypted DNS over HTTPS (Quad9 by default; Cloudflare security, Cloudflare family or AdGuard). Block lists: HaGeZi Multi PRO mini (ads and trackers, full build only) and HaGeZi Threat Intelligence mini (malware, phishing, scams); StevenBlack as an option. DNS sent to any address (for example 8.8.8.8) is caught and filtered. IPv6 is blocked so nothing goes around it. **Strict mode** also blocks DNS-over-TLS/QUIC and known DNS-over-HTTPS servers. Always on, with lockdown: if the Shield stops, vault apps get no internet. The VPN can't be turned off in the vault's Settings. Your own block/allow rules and a list of recent blocks. A health check warns you when Android cuts the Shield off (see limits). |
+| **Per-app controls** | Pause, hide, block permission groups (camera, mic, location, contacts, ...). **Deny new permission requests**: vault apps get "Deny" without a prompt; turning it off lets apps ask again. |
+| **Apps from unknown sources** (vault) | Apps that didn't come from Play Store, another trusted store or the phone itself get **stricter rules** (switch, on by default): camera, microphone, location, contacts, phone, SMS, calendar, files and body sensors start blocked (you can unblock each on the app's page), and the app **stays paused while Vault Shield is off**, so it never uses the internet unfiltered. Checked when the vault opens, when the Shield turns on or off, after an install, at boot and every 15 minutes. **Installing APK files inside the vault is off** by default (switch, with a warning); the full build's "copy into the vault" still works. |
+| **Storage limit** | Per app. Checked every 10 seconds to 3 minutes, faster as the app gets close to its limit or grows fast. The app is paused when it goes over and you get a notification. |
+| **Vault rules** | Separate vault PIN (MEDIUM strength), no copy-paste out, no sharing in, screenshots blocked (switch), only system accessibility services and keyboards, personal-side notification readers other than the phone's own can't see vault notifications, Android 15+ content protection (warns about deceptive apps), no Bluetooth sharing or contact sharing, no installing certificates, no contact or caller-ID lookups across the vault wall, no apps allowed to talk across profiles. Re-applied after every restart and app update. |
+| **Break-in alarm** | A trap file in the vault. If something with root or computer (ADB) access opens it, the vault locks and its encryption key leaves memory (needs a vault PIN). When you unlock again, an alert and a card on the vault screen say what happened and when. |
+| **Rooted-phone warning** | Shown on the vault screen when root apps, `su`, test keys, a debug build or an unlocked bootloader are found. |
+| **Per-app firewall** (vault, inside Vault Shield) | Each vault app's page has an **Internet** choice: **Normal**, **No home network** (the app can reach the internet but not your router, printer, TV, NAS or other devices at home or work) or **No internet** (nothing goes out, not even DNS). Applied at once; connections the app already had are cut. Works only while Vault Shield is on, and not for apps you set to skip the Shield. Android tells the Shield which app owns each connection; if it can't say, the connection is allowed. |
+| **Network activity** (vault, Android 12+) | Switch **Record network activity** (off by default, with an explanation first). Android's own network log notes which servers each vault app looks up and connects to, also while Vault Shield is off and for apps that skip it. Each app's page lists the servers (last 7 days), ports, when, which ones Vault Shield blocks, and addresses reached **without a name lookup** (a malware habit). Kept only on the phone; turning it off deletes it. Android shows a notice while it is on, and new activity can take up to 90 minutes to appear. |
+| **Spy check** (personal side) | Lists apps that can watch you **right now**: screen access (accessibility) turned on, notification access, device admin, and, for apps no store checked, location (all the time), camera, microphone and SMS. Remote-control apps (AnyDesk, TeamViewer, RustDesk...) are flagged. "Can spy on you" or "Check this", with one-tap buttons to the Android screen that takes each power away, and Remove. An emergency card ("Someone may be watching my phone") with steps, including India's 1930 helpline. The 15-minute background check warns about new dangers. |
+| **Phone Shield** (personal side) | The same Shield for the personal side of the phone, with Android's normal VPN consent: scam, phishing and malware sites blocked for every personal app. Guide to Android's own "Always-on VPN". Vault apps keep their own Vault Shield. Both builds. |
+| **Panic button** (both sides) | Personal: Phone Shield drops all internet of personal apps and shows the emergency steps. Vault: every app paused and cut off, vault locked. One tap to undo. |
+| **Trap data** (vault) | Fake secrets planted in the vault: a "screenshot" of a crypto recovery phrase (Pictures/Screenshots, for OCR photo stealers), a passwords note (Documents) and a "Bank Support" contact. Each carries a unique link under `vault-backup.internal` (never resolves on the internet; the Shield answers it itself). If a vault app looks it up, the Shield (by UID) or the network log (by package) names the app: it is quarantined at once and the user is alerted. Limit: only catches use on this phone. |
+| **Auto-protect** (vault, on by default) | Quarantines an app by itself and alerts the user when it contacts a server on the malware and scam list (HaGeZi TIF; seen by the Shield per UID, or by the network log per package), is built like spy or banking malware (declares accessibility, device admin, notification access or SMS; checked once per app version, at install), or trips the upload alarm. Apps from unknown sources: first sign. Store apps: only after 3 different bad servers in 24 h, otherwise a warning once a day; upload and powers alone never stop a store app. Browsers are never blamed for links the user opened. Release = no more automatic quarantine for that app, warnings only. Personal side: warnings only (Phone Shield). |
+| **Quarantine** (vault) | One tap: no internet (not even DNS) and paused, data kept. Used by trap data, try mode and the user. Release restores the old internet setting. |
+| **Report card** (vault) | Safe / Watch / Risky per app, from origin, permissions, screen/notification/admin powers, trackers and nameless servers it contacted (network log), upload alarms and trap data. Shown in the app list and on each app page. |
+| **Try mode** (vault) | Delete an app after 1 or 7 days, or make every new app start on a 7-day trial. When the time is up it is quarantined, then removed (silently for the profile owner on most phones). |
+| **Fake contacts** (vault) | 25 made-up people in the vault's own address book for apps that demand contacts. Every number is invalid (+91 0...), so nobody real can be harassed. |
+| **Big upload alarm** (vault) | Android's per-app data counters (readable by the profile owner): alert above 200 MB in 24 h, or 30 MB for apps from unknown sources. "Normal for this app" mutes it. |
+| **Sleep hours** (vault) | Night / Work / Study presets: vault apps paused in those hours, within 15 minutes. |
+| **Weekly safety report** | One notification a week from each side: blocked, caught, quarantined, risky, spy apps. |
+| **Check with Secure Vault** (share menu) | Share a link: checked on the phone against the Shield's lists and scam signs (fake bank names, APK downloads, short links, look-alike letters, risky endings). "Dangerous", "Suspicious" or "No known problems", never "safe". Share a file or link: open it in the vault, where its apps can't see personal data. |
+| **Old security update warning** | A card on the vault screen when the phone's last security update is 90+ days old (stronger wording at 180+). Old phones have known holes that let malware break out of any sandbox. |
+| **Device check** (needs the server) | The phone's secure hardware signs what it sees (bootloader locked? verified boot? which app? security patch), bound to a one-time challenge; Google Play Integrity adds its verdict. The [vault verifier](server/README.md) checks it all against Google's roots and revocation list and returns a signed verdict: Passed, Warning or Failed, with reasons in plain words. Root hiders that fool on-phone checks can't fake this. Runs when the vault opens (once a day) or on demand. Hidden in builds without a server. |
+| **Lock vault now / Delete vault** | Panic lock (key out of memory) and full removal of the vault. |
+
+## What Android does not allow (honest limits)
+
+- **No hard storage cap.** Android has no per-app quota API. The limit is soft: measure, then pause. A very fast writer can go past it between checks.
+- **Root beats everything.** Root can read every app's data, including the vault's. The alarm and the root warning catch some cases; silence does not prove the phone is clean.
+- **Ads from the same servers as the content** (YouTube, Instagram, Facebook) can't be blocked by any DNS filter. The Shield blocks ad and tracker SDKs, not those.
+- **Your IP address is not hidden.** The Shield is a filter, not a privacy VPN with remote servers.
+- **The device check informs; it can't protect a rooted phone.** Root can read vault data and patch the app. The check tells you the truth about your phone; it can't stop someone who owns it.
+- **The device check needs your server.** Deploy it with `server/deploy/cloud-run.sh` (Cloud Run's free tier covers a small app).
+- **Android bug (seen on Android 16):** after an in-place update of this app while lockdown is on, vault apps can stay offline until the phone restarts (a stale kernel rule). The app detects this within about a minute and shows "Vault apps are offline: restart your phone".
+- **Alarm alert timing:** Android deletes a locked vault's notifications and blocks background screens, so the break-in alert appears when you unlock the vault, not at the moment it locks.
+- **APK copies don't update themselves.** Apps from a store go through Play Store in the vault for that reason.
+
+## Builds
+
+| Flavor | Package | For | Differences |
+|---|---|---|---|
+| `play` | `com.securevault.app` | Google Play | No APK copying (no `REQUEST_INSTALL_PACKAGES`), no ad lists: malware and phishing lists only |
+| `full` | `com.securevault.app.full` | Your website | APK copy into the vault, ad and tracker lists on by default |
+
+Change `applicationId` in `app/build.gradle.kts` to your own package name before publishing.
+
+```bash
+./gradlew testPlayDebugUnitTest testFullDebugUnitTest   # 163 unit tests per flavor
+./gradlew lintPlayRelease lintFullRelease               # 0 errors expected
+./gradlew assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease
+```
+
+APKs: `app/build/outputs/apk/<flavor>/<debug|release>/`.
+
+## Test it
+
+On a **test** emulator or test phone (it installs a test app, sets a vault PIN and trips the alarm):
+
+```bash
+scripts/smoke-test.sh               # full build: 108 checks (7 more with VERIFIER=1, the device check)
+FLAVOR=play scripts/smoke-test.sh   # Play build: 105 checks (7 more with VERIFIER=1)
+```
+
+It creates a vault with adb, then checks the vault rules, hostile input, the scanner, the Shield end to end
+(lists, filtering, 8.8.8.8 bypass, IPv6, strict mode) and the alarm with and without a vault PIN.
+Last result (Android 16 emulator, 9 December 2026): all checks passed for both builds.
+Every feature, step by step, plus the senior-developer test strategy: [TESTING.md](TESTING.md).
+
+### Make a vault without the setup screens (emulator only)
+
+On Google Play emulator images Android first downloads a Google setup component and shows its own
+consent screen. On a test emulator, `scripts/smoke-test.sh --keep` makes a vault in about a minute and
+keeps it. By hand:
+
+```bash
+adb shell pm create-user --profileOf 0 --managed Vault        # prints the new user id, e.g. 10
+adb shell pm install-existing --user 10 com.securevault.app.full
+adb shell dpm set-profile-owner --user 10 com.securevault.app.full/com.securevault.app.vault.VaultAdminReceiver
+adb shell am start-user 10
+adb shell appops set --user 10 com.securevault.app.full GET_USAGE_STATS allow   # usage access for limits
+```
+
+Notes: Android protects a Profile Owner app from `am force-stop`; reinstall the APK to restart it.
+Android 15+ cuts the network of apps in the background, so keep a test app on screen while testing
+the Shield from it.

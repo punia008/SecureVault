@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Secure Vault</string>
+    <string name="vault_name">Vault</string>
+    <!-- Max 200 characters. Android may show it in "blocked by admin" screens. -->
+    <string name="support_message">Paused by Secure Vault: this app reached its storage limit. Open Secure Vault in your vault to clean up or raise the limit.</string>
+    <string name="share_check_label">Check with Secure Vault</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the vault copy opens for the user (OpenInVaultActivity). -->
+<paths>
+    <cache-path name="opened" path="opened/" />
+</paths>
