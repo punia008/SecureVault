@@ -1,6 +1,5 @@
-# Secure Vault CI. Not run yet: push the project to a GitHub repo to use it.
-# 1) unit tests + lint (fast)  2) build APKs  3) smoke test on emulators, API 30 to 36.
-# Locally verified so far: steps 1-2, and step 3 on API 36 only.
+# Secure Vault CI: 1) unit tests + lint  2) build APKs  3) smoke test on emulators, API 30 to 36.
+# Private repos get 2-core runners (public ones 4): the emulator then runs with 2 cores.
 name: Android CI
 
 on:
@@ -64,6 +63,16 @@ jobs:
           - api-level: 36
             flavor: play
     steps:
+      - name: Free disk space (the emulator's data partition needs about 7.4 GB)
+        # First CI run: every emulator failed to start with "Not enough space to create userdata
+        # partition" (3-7 GB free). These preinstalled tools are not used here.
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift \
+            /usr/local/lib/android/sdk/ndk
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
