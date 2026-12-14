@@ -69,6 +69,10 @@ Change `applicationId` in `app/build.gradle.kts` to your own package name before
 
 APKs: `app/build/outputs/apk/<flavor>/<debug|release>/`.
 
+**Publishing:** [docs/RELEASE.md](docs/RELEASE.md) (release key, signing, building the Play bundle) and
+[docs/PLAY_CONSOLE.md](docs/PLAY_CONSOLE.md) (draft answers for Play Console's VPN, permission, foreground
+service and Data safety forms).
+
 ## Test it
 
 On a **test** emulator or test phone (it installs a test app, sets a vault PIN and trips the alarm):

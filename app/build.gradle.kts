@@ -1,9 +1,27 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
 fun prop(name: String): String = providers.gradleProperty(name).getOrElse("").trim()
+
+// Release signing. The key never goes into git: put its details in keystore.properties (next to
+// settings.gradle.kts, ignored by git), or in environment variables for CI. See docs/RELEASE.md.
+//   storeFile=/path/to/securevault-release.jks   storePassword=...   keyAlias=...   keyPassword=...
+val signing: Map<String, String> = run {
+    val f = rootProject.file("keystore.properties")
+    val p = Properties()
+    if (f.isFile) f.inputStream().use { p.load(it) }
+    fun v(key: String, env: String) = (p.getProperty(key) ?: System.getenv(env) ?: "").trim()
+    mapOf(
+        "storeFile" to v("storeFile", "SV_KEYSTORE_FILE"),
+        "storePassword" to v("storePassword", "SV_KEYSTORE_PASSWORD"),
+        "keyAlias" to v("keyAlias", "SV_KEY_ALIAS"),
+        "keyPassword" to v("keyPassword", "SV_KEY_PASSWORD"),
+    ).takeIf { m -> m.values.all { it.isNotEmpty() } } ?: emptyMap()
+}
 
 android {
     namespace = "com.securevault.app"
@@ -46,8 +64,21 @@ android {
         }
     }
 
+    if (signing.isNotEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(signing.getValue("storeFile"))
+                storePassword = signing.getValue("storePassword")
+                keyAlias = signing.getValue("keyAlias")
+                keyPassword = signing.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // Without a key the release APK is built unsigned (fine for CI checks, can't be installed).
+            if (signing.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
