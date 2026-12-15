@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,7 @@ fun AppIcon(pkg: String, size: Dp = 40.dp) {
 
 @Composable
 fun InfoCard(title: String, body: String, action: (@Composable () -> Unit)? = null) {
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
@@ -58,7 +59,7 @@ fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(top = 8.dp).enter(),
     )
 }
 
@@ -66,7 +67,7 @@ fun SectionTitle(text: String) {
 fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     // The whole row is the tap target (not just the small switch), and screen readers hear one "switch".
     ListItem(
-        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        modifier = Modifier.enter().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         headlineContent = { Text(title) },
         supportingContent = { Text(subtitle) },
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },

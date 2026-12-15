@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import android.content.Intent
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -49,7 +50,7 @@ fun SafeFilesCard(resumeTick: Int) {
             )
         }
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ShieldMark(ShieldState.OK, 36.dp)

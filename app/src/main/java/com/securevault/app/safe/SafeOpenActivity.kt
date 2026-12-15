@@ -1,5 +1,8 @@
 package com.securevault.app.safe
 
+import com.securevault.app.ui.shakeOnce
+import com.securevault.app.ui.enter
+import com.securevault.app.ui.EnterScope
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -19,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -38,7 +44,10 @@ import androidx.compose.ui.unit.dp
 import com.securevault.app.BuildConfig
 import com.securevault.app.ui.Safety
 import com.securevault.app.ui.SecureVaultTheme
+import com.securevault.app.ui.FileScan
 import com.securevault.app.ui.ShieldMark
+import com.securevault.app.ui.StepList
+import com.securevault.app.ui.isHindi
 import com.securevault.app.ui.ShieldState
 import com.securevault.app.vault.Vault
 import kotlinx.coroutines.Dispatchers
@@ -78,9 +87,10 @@ class SafeOpenActivity : ComponentActivity() {
         setContent {
             SecureVaultTheme {
                 var step by remember { mutableStateOf<Step>(Step.Checking) }
+                var group by remember { mutableStateOf<FileSniffer.Group?>(null) }
                 val scope = rememberCoroutineScope()
                 fun importHere() {
-                    step = Step.Working("Opening it in the sealed viewer...")
+                    step = Step.Working(firstLine(group))
                     scope.launch {
                         val r = withContext(Dispatchers.IO) {
                             SafeStore.import(this@SafeOpenActivity, uri, name, mime) { line -> step = Step.Working(line) }
@@ -98,6 +108,7 @@ class SafeOpenActivity : ComponentActivity() {
                 }
                 LaunchedEffect(Unit) {
                     val v = withContext(Dispatchers.IO) { runCatching { SafeStore.check(this@SafeOpenActivity, uri, name, mime) }.getOrNull() }
+                    group = v?.kind?.group
                     step = when {
                         v == null -> Step.Failed("Couldn't read the file. Ask the sender to send it again.")
                         v.level == FileSniffer.Level.DANGER -> {
@@ -109,7 +120,7 @@ class SafeOpenActivity : ComponentActivity() {
                         vaultReady -> Step.Choose(v)
                         else -> {
                             importHere()
-                            Step.Working("Opening it in the sealed viewer...")
+                            Step.Working(firstLine(group))
                         }
                     }
                 }
@@ -120,9 +131,13 @@ class SafeOpenActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Spacer(Modifier.height(32.dp))
-                        when (val s = step) {
-                            Step.Checking -> Status(ShieldState.BUSY, "Checking what this file really is...", name)
-                            is Step.Working -> Status(ShieldState.BUSY, s.line, name)
+                        EnterScope(step::class) { when (val s = step) {
+                            Step.Checking -> {
+                                FileScan(120.dp)
+                                Text("Checking what this file really is...", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                                Text(name, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            is Step.Working -> Working(s.line, name, group)
                             is Step.Choose -> {
                                 Status(if (s.verdict.level == FileSniffer.Level.OK) ShieldState.OK else ShieldState.WARN, s.verdict.kind.title, name)
                                 Reasons(s.verdict)
@@ -164,16 +179,55 @@ class SafeOpenActivity : ComponentActivity() {
                                 Text(s.message, textAlign = TextAlign.Center)
                                 Button(modifier = Modifier.fillMaxWidth(), onClick = { finish() }) { Text("Close") }
                             }
-                        }
+                        } }
                     }
                 }
             }
         }
     }
 
+    private fun firstLine(g: FileSniffer.Group?) = when (g) {
+        FileSniffer.Group.VIDEO, FileSniffer.Group.AUDIO -> "Locking it in encrypted storage..."
+        FileSniffer.Group.TEXT, FileSniffer.Group.WEB -> "Keeping it as plain text..."
+        else -> "Opening it in the sealed viewer..."
+    }
+
+    /** The file being worked on: a scanning page, then each real stage ticking off as it happens. */
+    @Composable
+    private fun Working(line: String, name: String, group: FileSniffer.Group?) {
+        val hi = isHindi(this)
+        val read = if (hi) "पता करना कि फ़ाइल असल में क्या है" else "Read what the file really is"
+        val lock = if (hi) "एन्क्रिप्शन से लॉक करना" else "Lock it with encryption"
+        val steps = when (group) {
+            FileSniffer.Group.VIDEO, FileSniffer.Group.AUDIO -> listOf(read, lock)
+            FileSniffer.Group.TEXT, FileSniffer.Group.WEB -> listOf(read, if (hi) "सिर्फ़ सादा टेक्स्ट रखना, लॉक करके" else "Keep it as plain text, locked")
+            else -> listOf(
+                read,
+                if (hi) "बंद कमरे में खोलना: न इंटरनेट, न आपका डेटा" else "Open it in a sealed room: no internet, none of your data",
+                if (hi) "सिर्फ़ साफ़ तस्वीरें रखना, लॉक करके" else "Keep only clean pictures, locked with encryption",
+            )
+        }
+        val current = when {
+            "clean copy" in line -> 2.coerceAtMost(steps.size - 1)
+            "sealed viewer" in line -> 1
+            else -> steps.size - 1
+        }
+        FileScan(120.dp)
+        Text(line, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(name, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // "page 3 of 12": a bar that fills as the pages are made.
+        Regex("page (\\d+) of (\\d+)").find(line)?.let { m ->
+            val (a, b) = m.destructured
+            val p by animateFloatAsState(a.toFloat() / b.toFloat().coerceAtLeast(1f), tween(300), label = "pages")
+            LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.height(4.dp))
+        StepList(steps, current)
+    }
+
     @Composable
     private fun Status(state: ShieldState, title: String, name: String, color: androidx.compose.ui.graphics.Color? = null) {
-        ShieldMark(state, 88.dp)
+        ShieldMark(state, 88.dp, Modifier.shakeOnce(state == ShieldState.BAD))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, color = color ?: MaterialTheme.colorScheme.onSurface)
         Text(name, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -182,7 +236,7 @@ class SafeOpenActivity : ComponentActivity() {
     private fun Reasons(v: FileSniffer.Verdict) {
         v.reasons.forEach {
             Text(
-                it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.enter(),
                 color = if (v.level == FileSniffer.Level.DANGER) Safety.Bad else MaterialTheme.colorScheme.onSurface,
             )
         }

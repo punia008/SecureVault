@@ -112,13 +112,17 @@ fun DeviceCheckRow(ui: DeviceCheckUi) {
             )
         },
         trailingContent = {
-            Text(
-                if (ui.checking) "…" else v?.outcome?.label() ?: "–",
-                color = when (v?.outcome) {
-                    Verdict.Outcome.FAIL -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.primary
-                },
-            )
+            if (ui.checking) {
+                ShieldMark(ShieldState.BUSY, 26.dp) // spins while the secure hardware and the server answer
+            } else {
+                Text(
+                    v?.outcome?.label() ?: "–",
+                    color = when (v?.outcome) {
+                        Verdict.Outcome.FAIL -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                )
+            }
         },
     )
 }

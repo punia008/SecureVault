@@ -132,6 +132,7 @@ fun ShieldScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            item { ShieldHero(running, s.blockedToday() + VaultVpnService.unsavedBlocked(), if (running) VaultVpnService.stats.queries.get() else 0L) }
             item {
                 SwitchRow(
                     name,
@@ -283,6 +284,7 @@ fun ShieldScreen(onBack: () -> Unit) {
             val rules = s.customBlocked.sorted().map { it to true } + s.customAllowed.sorted().map { it to false }
             items(rules, key = { "${it.second}/${it.first}" }) { (d, blocked) ->
                 ListItem(
+                    modifier = Modifier.animateItem(),
                     headlineContent = { Text(d) },
                     supportingContent = { Text(if (blocked) "Blocked by you" else "Always allowed") },
                     trailingContent = {
@@ -321,6 +323,7 @@ fun ShieldScreen(onBack: () -> Unit) {
             } else {
                 items(recent, key = { "recent/$it" }) { d ->
                     ListItem(
+                        modifier = Modifier.animateItem(),
                         headlineContent = { Text(d) },
                         trailingContent = {
                             TextButton(onClick = {

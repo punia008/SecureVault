@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import android.app.Activity
 import android.content.Intent
 import android.provider.ContactsContract
@@ -52,7 +53,7 @@ fun ScamCard(resumeTick: Int, say: (String) -> Unit) {
             helper = person
         }
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ShieldMark(if (on) ShieldState.OK else ShieldState.WARN, 36.dp)

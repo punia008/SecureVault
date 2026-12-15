@@ -20,5 +20,6 @@ fun SecureVaultTheme(content: @Composable () -> Unit) {
         dark -> darkColorScheme()
         else -> lightColorScheme()
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    // Every screen builds up in order as it opens (see Modifier.enter()).
+    MaterialTheme(colorScheme = scheme) { EnterScope(content = content) }
 }

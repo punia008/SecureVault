@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
@@ -7,8 +8,13 @@ import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,12 +35,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +50,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import com.securevault.app.R
 import androidx.compose.ui.text.font.FontWeight
@@ -90,22 +101,30 @@ fun ProtectionCard(
     }
     // Live: what the Shield blocked, refreshed every few seconds while the screen is open.
     var blockedToday by remember { mutableStateOf(0L) }
+    var checked by remember { mutableStateOf(0L) }
+    var running by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf(emptyList<Pair<String, Long>>()) }
     LaunchedEffect(resumeTick) {
         while (true) {
             val s = ShieldSettings(ctx)
             blockedToday = s.blockedToday() + VaultVpnService.unsavedBlocked()
+            running = VaultVpnService.status == VaultVpnService.Status.ON
+            checked = if (running) VaultVpnService.stats.queries.get() else 0L
             recent = VaultVpnService.stats.recentBlockedWithTime().take(3)
             delay(4_000)
         }
     }
+    // What is watching right now: only protections that are really on.
+    val watching = remember(resumeTick, running) { watchLines(ctx, vaultSide, running) }
+    // Blocks already shown don't animate again; new ones slide in.
+    val seen = remember { mutableSetOf<Pair<String, Long>>() }
 
     val r = result
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ScoreRing(r?.score ?: 0, 96.dp)
-                Column(Modifier.weight(1f)) {
+                ScoreRing(r?.score ?: 0, 84.dp, live = running)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val score = r?.score ?: 0
                     Text(
                         when {
@@ -117,6 +136,7 @@ fun ProtectionCard(
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                     )
                     Text(stringResource(R.string.protect_score, score), style = MaterialTheme.typography.bodyMedium)
+                    WatchTicker(watching, live = watching.isNotEmpty())
                     SelfTest.lastResult(ctx)?.let { (p, t, at) ->
                         Text(
                             "Last test: $p of $t passed, " + DateUtils.getRelativeTimeSpanString(at),
@@ -129,24 +149,40 @@ fun ProtectionCard(
 
             // Proof: counts the user can believe because each one has a name behind it.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Stat("$blockedToday", stringResource(R.string.protect_blocked_today))
+                Stat(blockedToday, stringResource(R.string.protect_blocked_today))
+                if (running && checked > 0) Stat(checked, "lookups checked")
                 val stopped = remember(resumeTick) { SafeStats.stoppedCount(ctx) }
-                if (stopped > 0) Stat("$stopped", "harmful files stopped")
+                if (stopped > 0) Stat(stopped.toLong(), "harmful files stopped")
                 val scams = remember(resumeTick) { UpiGuard.scams(ctx) }
-                if (scams > 0) Stat("$scams", "scam QRs caught")
+                if (scams > 0) Stat(scams.toLong(), "scam QRs caught")
                 if (vaultSide) {
                     val caught = remember(resumeTick) { TrapAlarm.events(ctx).size }
-                    if (caught > 0) Stat("$caught", "apps caught by traps")
+                    if (caught > 0) Stat(caught.toLong(), "apps caught by traps")
                 }
             }
             if (recent.isNotEmpty()) {
                 Text(stringResource(R.string.protect_just_blocked), style = MaterialTheme.typography.labelLarge)
-                recent.forEach { (name, at) ->
-                    AnimatedVisibility(true, enter = fadeIn() + expandVertically()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(8.dp).background(Safety.Bad, CircleShape))
-                            Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.SECOND_IN_MILLIS).toString(), style = MaterialTheme.typography.bodySmall)
+                recent.forEach { item ->
+                    val (name, at) = item
+                    key(item) {
+                        val isNew = item !in seen
+                        val show = remember { MutableTransitionState(!isNew).apply { targetState = true } }
+                        // A new block flashes red for a moment, then settles.
+                        val flash = remember { Animatable(if (isNew) 0.22f else 0f) }
+                        LaunchedEffect(Unit) {
+                            seen += item
+                            flash.animateTo(0f, tween(1600))
+                        }
+                        AnimatedVisibility(show, enter = slideInHorizontally { -it / 3 } + fadeIn() + expandVertically()) {
+                            Row(
+                                Modifier.fillMaxWidth().drawBehind { drawRect(Safety.Bad.copy(alpha = flash.value)) }.padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).background(Safety.Bad, CircleShape))
+                                Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text(DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.SECOND_IN_MILLIS).toString(), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -183,15 +219,35 @@ fun ProtectionCard(
 }
 
 @Composable
-private fun Stat(value: String, label: String) {
+private fun Stat(value: Long, label: String) {
     Row(
         Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        CountUp(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** The "watching" line: one entry per protection that is on right now. */
+private fun watchLines(ctx: Context, vaultSide: Boolean, shieldRunning: Boolean): List<String> = buildList {
+    val hi = isHindi(ctx)
+    if (shieldRunning) {
+        add(if (hi) "हर वेबसाइट की जाँच हो रही है" else "Checking every website lookup")
+        add(if (hi) "धोखे और मैलवेयर साइटें रोकी जा रही हैं" else "Blocking scam and malware sites")
+        if (runCatching { com.securevault.app.scam.ScamWatch.enabled(ctx) }.getOrDefault(false)) {
+            add(if (hi) "स्क्रीन-शेयर धोखे पर नज़र" else "Listening for screen-share scams")
+        }
+    }
+    if (vaultSide) {
+        if (runCatching { TrapStore.planted(ctx) }.getOrDefault(false)) add(if (hi) "जाल वाले नकली डेटा पर नज़र" else "Watching the trap data")
+        if (AutoProtect.enabled(ctx)) add(if (hi) "Auto-protect वॉल्ट ऐप्स पर नज़र रख रहा है" else "Auto-protect is watching vault apps")
+    } else {
+        add(if (hi) "जासूसी ऐप्स पर नज़र" else "Watching for spy apps")
+        add(if (hi) "हर 15 मिनट में नए ऐप्स की जाँच" else "Checking new apps every 15 minutes")
+    }
+    if (UpiGuard.linksOn(ctx)) add(if (hi) "UPI भुगतान लिंक की जाँच" else "Checking UPI payment links")
 }
 
 private fun facts(ctx: Context, vaultSide: Boolean, spyDanger: Int?, unknownApps: Int?): SafetyScore.Facts {
@@ -250,6 +306,7 @@ fun SelfTestDialog(onDone: () -> Unit) {
     val checks = remember { SelfTest.checks(ctx) }
     val outcomes = remember { mutableStateListOf<SelfTest.Outcome?>().apply { repeat(checks.size) { add(null) } } }
     var running by remember { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
     LaunchedEffect(Unit) {
         checks.forEachIndexed { i, c ->
             running = i
@@ -262,12 +319,19 @@ fun SelfTestDialog(onDone: () -> Unit) {
         val done = outcomes.filterNotNull().filter { it.pass != null }
         SelfTest.saveResult(ctx, done.count { it.pass == true }, done.size)
         android.util.Log.i("SelfTest", "Finished: ${done.count { it.pass == true }} of ${done.size} passed")
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress) // felt, not only seen: the test is done
     }
+    val progress by animateFloatAsState(running.coerceAtMost(checks.size) / checks.size.toFloat(), tween(500), label = "test")
     AlertDialog(
         onDismissRequest = { if (running >= checks.size) onDone() },
         title = { Text(if (running < checks.size) "Testing your protection..." else "Test finished") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    if (running < checks.size) "Check ${running + 1} of ${checks.size}: ${checks[running].title}" else "All ${checks.size} checks done",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 checks.forEachIndexed { i, c ->
                     val o = outcomes[i]
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -286,18 +350,24 @@ fun SelfTestDialog(onDone: () -> Unit) {
                         }
                         Column(Modifier.weight(1f)) {
                             Text(c.title, style = MaterialTheme.typography.titleSmall)
-                            if (o != null) Text(o.detail, style = MaterialTheme.typography.bodySmall)
+                            AnimatedVisibility(o != null, enter = fadeIn() + expandVertically()) {
+                                Text(o?.detail ?: "", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
                 if (running >= checks.size) {
                     val done = outcomes.filterNotNull().filter { it.pass != null }
                     val passed = done.count { it.pass == true }
-                    Text(
-                        "$passed of ${done.size} checks passed." + if (passed == done.size) " Your protection is working." else " Fix the red ones above.",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (passed == done.size) Safety.Good else Safety.Bad,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ShieldMark(if (passed == done.size) ShieldState.OK else ShieldState.BAD, 44.dp)
+                        Text(
+                            "$passed of ${done.size} checks passed." + if (passed == done.size) " Your protection is working." else " Fix the red ones above.",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (passed == done.size) Safety.Good else Safety.Bad,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },

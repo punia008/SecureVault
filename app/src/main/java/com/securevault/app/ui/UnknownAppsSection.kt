@@ -1,5 +1,9 @@
 package com.securevault.app.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.animateContentSize
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -39,7 +43,12 @@ fun LazyListScope.unknownAppsSection(ui: UnknownAppsUi) {
     item { SectionTitle("Apps from unknown sources") }
     val apps = ui.apps
     when {
-        apps == null -> item { Text("Checking your apps...") }
+        apps == null -> item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ShieldMark(ShieldState.BUSY, 28.dp)
+                Text("Checking your apps...")
+            }
+        }
         apps.isEmpty() -> item {
             InfoCard(
                 "All clear",
@@ -56,7 +65,7 @@ fun LazyListScope.unknownAppsSection(ui: UnknownAppsUi) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            items(apps, key = { it.pkg }) { app -> UnknownAppCard(app, ui) }
+            items(apps, key = { it.pkg }) { app -> Box(Modifier.animateItem()) { UnknownAppCard(app, ui) } }
         }
     }
 }
@@ -70,7 +79,7 @@ private fun UnknownAppCard(app: UnknownApp, ui: UnknownAppsUi) {
         } else {
             CardDefaults.cardColors()
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().enter().animateContentSize(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(app.label, style = MaterialTheme.typography.titleMedium)

@@ -13,7 +13,7 @@ Run these from the `SecureVault` folder.
 
 ```bash
 ./gradlew testPlayDebugUnitTest testFullDebugUnitTest   # 208 unit tests per flavor, under a minute
-./gradlew testFullDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # renders the device check screens to app/build/outputs/roborazzi (first run downloads ~300 MB)
+./gradlew testFullDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # renders the device check and animation screens to app/build/outputs/roborazzi (first run downloads ~300 MB)
 ./gradlew lintPlayRelease lintFullRelease               # static checks (0 errors expected)
 ./gradlew assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease
 scripts/smoke-test.sh                  # TEST emulator: full build, 125 checks, about 20 minutes
@@ -407,6 +407,8 @@ adb: `adb logcat -s TrapStore TrapAlarm Quarantine`. The smoke test makes the te
 | 2. Turn on the Shield, open a few sites | "Just blocked: <name> ... seconds ago" appears and updates; "N blocked today" grows |
 | 3. **Test my protection** with the Shield on | Every line turns green one by one; "A test scam site is blocked" |
 | 4. Turn the Shield off, test again | The Shield lines fail or say "Needs the Shield"; the viewer and encryption lines still pass |
+| 5. Shield on, look at the score ring | A spark circles it and waves go out; the green line under the score changes every few seconds. Shield off: the ring stands still and the line shows only what still runs (personal side: spy apps, new apps) |
+| 6. Settings > Accessibility > **Remove animations**, open the app | Nothing moves; the numbers are shown at once |
 
 ### F34. Screen-share scam alarm and family helper
 

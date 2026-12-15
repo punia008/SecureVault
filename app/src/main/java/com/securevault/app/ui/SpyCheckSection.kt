@@ -1,5 +1,9 @@
 package com.securevault.app.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -42,6 +46,17 @@ fun LazyListScope.spyCheckSection(ui: SpyCheckUi) {
     val list = ui.findings
     val dangers = list?.count { it.level == SpyLevel.DANGER } ?: 0
     item {
+        Row(Modifier.enter(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ShieldMark(
+            when {
+                list == null -> ShieldState.BUSY
+                dangers > 0 -> ShieldState.BAD
+                list.isEmpty() -> ShieldState.OK
+                else -> ShieldState.WARN
+            },
+            32.dp,
+            Modifier.shakeOnce(dangers > 0, buzz = false), // seen on every visit: no buzz
+        )
         Text(
             when {
                 list == null -> "Checking which apps can watch you..."
@@ -50,9 +65,11 @@ fun LazyListScope.spyCheckSection(ui: SpyCheckUi) {
                 else -> "Nothing dangerous. These apps have strong powers; check you gave them on purpose."
             },
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
         )
+        }
     }
-    if (list != null) items(list, key = { "spy_" + it.pkg }) { f -> SpyCard(f, ui) }
+    if (list != null) items(list, key = { "spy_" + it.pkg }) { f -> Box(Modifier.animateItem()) { SpyCard(f, ui) } }
     item {
         OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = ui.onToggleHelp) {
             Text(if (ui.showHelp) "Hide the emergency steps" else "Someone may be watching my phone")
@@ -66,7 +83,7 @@ private fun SpyCard(f: SpyFinding, ui: SpyCheckUi) {
     val danger = f.level == SpyLevel.DANGER
     Card(
         colors = if (danger) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer) else CardDefaults.cardColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().enter().animateContentSize(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(f.label, style = MaterialTheme.typography.titleMedium)

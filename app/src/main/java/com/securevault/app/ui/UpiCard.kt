@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,7 @@ fun UpiCard(resumeTick: Int) {
     fun open(mode: String) = runCatching {
         ctx.startActivity(Intent(ctx, UpiCheckActivity::class.java).putExtra(UpiCheckActivity.EXTRA_MODE, mode))
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ShieldMark(ShieldState.OK, 36.dp)

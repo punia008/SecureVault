@@ -1,9 +1,10 @@
 package com.securevault.app.ui
 
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -16,22 +17,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 /** Colors that mean the same everywhere: green safe, amber look, red danger. */
 object Safety {
@@ -43,7 +46,10 @@ object Safety {
 
 enum class ShieldState { OK, WARN, BAD, BUSY }
 
-/** A drawn shield with a tick, "!" or cross. BUSY pulses (checking). */
+/**
+ * A drawn shield with a tick, "!" or cross. The sign draws itself in (with a small pop) when the state
+ * changes, so a finished check is seen happening; BUSY shows a spinning arc (checking).
+ */
 @Composable
 fun ShieldMark(state: ShieldState, size: Dp = 72.dp, modifier: Modifier = Modifier) {
     val color = when (state) {
@@ -52,11 +58,22 @@ fun ShieldMark(state: ShieldState, size: Dp = 72.dp, modifier: Modifier = Modifi
         ShieldState.BAD -> Safety.Bad
         ShieldState.BUSY -> Safety.Busy
     }
-    val pulse = if (state == ShieldState.BUSY) {
-        val t = rememberInfiniteTransition(label = "pulse")
-        t.animateFloat(0.92f, 1.06f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse").value
+    val moving = motionOn()
+    val draw = remember { Animatable(if (moving) 0f else 1f) }
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(state) {
+        if (!moving) return@LaunchedEffect
+        draw.snapTo(0f)
+        if (state != ShieldState.BUSY) {
+            pop.snapTo(0.82f)
+            launch { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
+        }
+        draw.animateTo(1f, tween(450))
+    }
+    val spin = if (state == ShieldState.BUSY && moving) {
+        rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spin")
     } else {
-        1f
+        null
     }
     val label = when (state) {
         ShieldState.OK -> "Protected"
@@ -64,7 +81,12 @@ fun ShieldMark(state: ShieldState, size: Dp = 72.dp, modifier: Modifier = Modifi
         ShieldState.BAD -> "Danger"
         ShieldState.BUSY -> "Checking"
     }
-    Canvas(modifier.size(size).scale(pulse).semantics { contentDescription = label }) {
+    Canvas(
+        modifier.size(size).graphicsLayer {
+            scaleX = pop.value
+            scaleY = pop.value
+        }.semantics { contentDescription = label },
+    ) {
         val w = this.size.width
         val h = this.size.height
         val shield = Path().apply {
@@ -76,50 +98,39 @@ fun ShieldMark(state: ShieldState, size: Dp = 72.dp, modifier: Modifier = Modifi
         }
         drawPath(shield, color)
         val s = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+        val f = draw.value
+        // Draws the part of a path between [from] and [to] of the animation: the sign "writes" itself.
+        fun partial(p: Path, from: Float = 0f, to: Float = 1f) {
+            val t = ((f - from) / (to - from)).coerceIn(0f, 1f)
+            if (t <= 0f) return
+            val m = PathMeasure().apply { setPath(p, false) }
+            val out = Path()
+            m.getSegment(0f, m.length * t, out, true)
+            drawPath(out, Color.White, style = s)
+        }
         when (state) {
-            ShieldState.OK -> drawPath(
+            ShieldState.OK -> partial(
                 Path().apply {
                     moveTo(w * 0.3f, h * 0.5f)
                     lineTo(w * 0.45f, h * 0.65f)
                     lineTo(w * 0.72f, h * 0.36f)
                 },
-                Color.White, style = s,
             )
             ShieldState.WARN -> {
-                drawLine(Color.White, Offset(w * 0.5f, h * 0.3f), Offset(w * 0.5f, h * 0.58f), s.width, StrokeCap.Round)
-                drawCircle(Color.White, w * 0.055f, Offset(w * 0.5f, h * 0.73f))
+                partial(Path().apply { moveTo(w * 0.5f, h * 0.3f); lineTo(w * 0.5f, h * 0.58f) }, 0f, 0.7f)
+                if (f > 0.7f) drawCircle(Color.White, w * 0.055f * ((f - 0.7f) / 0.3f), Offset(w * 0.5f, h * 0.73f))
             }
             ShieldState.BAD -> {
-                drawLine(Color.White, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.66f), s.width, StrokeCap.Round)
-                drawLine(Color.White, Offset(w * 0.66f, h * 0.34f), Offset(w * 0.34f, h * 0.66f), s.width, StrokeCap.Round)
+                partial(Path().apply { moveTo(w * 0.34f, h * 0.34f); lineTo(w * 0.66f, h * 0.66f) }, 0f, 0.5f)
+                partial(Path().apply { moveTo(w * 0.66f, h * 0.34f); lineTo(w * 0.34f, h * 0.66f) }, 0.5f, 1f)
             }
-            ShieldState.BUSY -> drawArc(
-                Color.White, -90f, 270f, false,
-                topLeft = Offset(w * 0.3f, h * 0.3f), size = Size(w * 0.4f, w * 0.4f), style = s,
-            )
+            ShieldState.BUSY -> rotate(spin?.value ?: 0f, Offset(w * 0.5f, h * 0.5f)) {
+                drawArc(
+                    Color.White, -90f, 270f, false,
+                    topLeft = Offset(w * 0.3f, h * 0.3f), size = Size(w * 0.4f, w * 0.4f), style = s,
+                )
+            }
         }
-    }
-}
-
-/** The safety score as a ring that fills up, with the number in the middle. */
-@Composable
-fun ScoreRing(score: Int, size: Dp = 112.dp) {
-    val anim by animateFloatAsState(score.coerceIn(0, 100) / 100f, tween(900), label = "score")
-    val color = when {
-        score >= 80 -> Safety.Good
-        score >= 50 -> Safety.Warn
-        else -> Safety.Bad
-    }
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    Box(Modifier.size(size).semantics { contentDescription = "Safety score $score out of 100" }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = this.size.width * 0.1f
-            val inset = stroke / 2
-            val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
-            drawArc(track, -90f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-            drawArc(color, -90f, 360f * anim, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-        }
-        Text("${(anim * 100).toInt()}", fontSize = (size.value * 0.3f).sp, fontWeight = FontWeight.Bold, color = color)
     }
 }
 

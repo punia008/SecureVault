@@ -1,5 +1,8 @@
 package com.securevault.app.upi
 
+import com.securevault.app.ui.shakeOnce
+import com.securevault.app.ui.enter
+import com.securevault.app.ui.EnterScope
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -134,7 +137,7 @@ class UpiCheckActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Spacer(Modifier.height(24.dp))
-                        when (val s = step) {
+                        EnterScope(step) { when (val s = step) {
                             Step.Waiting -> {
                                 ShieldMark(ShieldState.BUSY, 88.dp)
                                 Text("Reading the QR code...", style = MaterialTheme.typography.titleMedium)
@@ -148,9 +151,10 @@ class UpiCheckActivity : ComponentActivity() {
                                         UpiCheck.Level.DANGER -> ShieldState.BAD
                                     },
                                     88.dp,
+                                    Modifier.shakeOnce(v.level == UpiCheck.Level.DANGER),
                                 )
                                 if (v.level == UpiCheck.Level.DANGER) {
-                                    Text(getString(com.securevault.app.R.string.warn_upi_stop), style = MaterialTheme.typography.headlineSmall, color = Safety.Bad, fontWeight = FontWeight.Bold)
+                                    Text(getString(com.securevault.app.R.string.warn_upi_stop), style = MaterialTheme.typography.headlineSmall, color = Safety.Bad, fontWeight = FontWeight.Bold, modifier = Modifier.shakeOnce(true, buzz = false))
                                 }
                                 if (com.securevault.app.ui.isHindi(this@UpiCheckActivity)) {
                                     // Hindi: the two things that matter most, in Hindi; the details stay below in English.
@@ -167,7 +171,7 @@ class UpiCheckActivity : ComponentActivity() {
                                     Text(getString(com.securevault.app.R.string.warn_upi_rule), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                                 }
                                 Text(v.headline, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                                v.points.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth()) }
+                                v.points.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().enter()) }
                                 Button(modifier = Modifier.fillMaxWidth(), onClick = { finish() }) { Text(getString(com.securevault.app.R.string.warn_upi_dont_pay)) }
                                 OutlinedButton(
                                     modifier = Modifier.fillMaxWidth(),
@@ -184,11 +188,12 @@ class UpiCheckActivity : ComponentActivity() {
                                         LinkCheck.Verdict.NO_KNOWN_PROBLEMS -> ShieldState.OK
                                     },
                                     88.dp,
+                                    Modifier.shakeOnce(r.verdict == LinkCheck.Verdict.DANGER),
                                 )
                                 Text("This QR opens a website", style = MaterialTheme.typography.titleLarge)
                                 Text(r.url, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                                 Text(r.verdict.title, style = MaterialTheme.typography.titleMedium)
-                                r.reasons.forEach { Text("• $it", modifier = Modifier.fillMaxWidth()) }
+                                r.reasons.forEach { Text("• $it", modifier = Modifier.fillMaxWidth().enter()) }
                                 Text(
                                     "Never type your PIN, OTP or card number on a site you reached from a QR code.",
                                     style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
@@ -206,7 +211,7 @@ class UpiCheckActivity : ComponentActivity() {
                                 Text(s.message, textAlign = TextAlign.Center)
                                 Button(modifier = Modifier.fillMaxWidth(), onClick = { finish() }) { Text("Close") }
                             }
-                        }
+                        } }
                     }
                 }
             }

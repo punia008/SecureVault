@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -47,7 +48,7 @@ fun QuarantineCard(resumeTick: Int, onChanged: () -> Unit, say: (String) -> Unit
         Quarantine.all(ctx).filterKeys { VaultApps.labelOf(ctx, it) != null }
     }
     if (held.isEmpty()) return
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("In quarantine", style = MaterialTheme.typography.titleMedium)
             Text(

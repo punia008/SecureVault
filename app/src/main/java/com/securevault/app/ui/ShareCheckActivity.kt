@@ -1,5 +1,7 @@
 package com.securevault.app.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -79,10 +81,24 @@ class ShareCheckActivity : ComponentActivity() {
                             run {
                                 val r = results
                                 when {
-                                    r == null -> Text("Checking...")
+                                    r == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        ShieldMark(ShieldState.BUSY, 28.dp)
+                                        Text("Checking...")
+                                    }
                                     r.isEmpty() -> Text("No link found in what you shared.")
                                     else -> r.forEach { res ->
-                                        Text(res.host.ifEmpty { res.url }, style = MaterialTheme.typography.titleSmall)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            ShieldMark(
+                                                when (res.verdict) {
+                                                    LinkCheck.Verdict.DANGER -> ShieldState.BAD
+                                                    LinkCheck.Verdict.SUSPICIOUS -> ShieldState.WARN
+                                                    LinkCheck.Verdict.NO_KNOWN_PROBLEMS -> ShieldState.OK
+                                                },
+                                                32.dp,
+                                                Modifier.shakeOnce(res.verdict == LinkCheck.Verdict.DANGER),
+                                            )
+                                            Text(res.host.ifEmpty { res.url }, style = MaterialTheme.typography.titleSmall)
+                                        }
                                         Text(
                                             res.verdict.title,
                                             color = when (res.verdict) {
@@ -91,7 +107,7 @@ class ShareCheckActivity : ComponentActivity() {
                                                 LinkCheck.Verdict.NO_KNOWN_PROBLEMS -> androidx.compose.ui.graphics.Color(0xFF2E7D32)
                                             },
                                         )
-                                        res.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                                        res.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.enter()) }
                                     }
                                 }
                                 if (r?.any { it.verdict == LinkCheck.Verdict.NO_KNOWN_PROBLEMS } == true) {

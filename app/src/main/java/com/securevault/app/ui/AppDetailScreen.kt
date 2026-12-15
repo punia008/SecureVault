@@ -168,7 +168,7 @@ fun AppDetailScreen(pkg: String, resumeTick: Int, onBack: () -> Unit) {
                     headlineContent = { Text(mode.title) },
                     supportingContent = { Text(mode.description) },
                     leadingContent = { RadioButton(selected = firewall == mode, onClick = null) },
-                    modifier = Modifier.selectable(selected = firewall == mode, role = Role.RadioButton) {
+                    modifier = Modifier.animateItem().selectable(selected = firewall == mode, role = Role.RadioButton) {
                         AppFirewall.setMode(ctx, pkg, mode)
                         tick++
                     },
@@ -214,6 +214,7 @@ fun AppDetailScreen(pkg: String, resumeTick: Int, onBack: () -> Unit) {
                 val shown = if (showAllActivity) act.targets else act.targets.take(15)
                 items(shown, key = { "net_" + it.name }) { t ->
                     ListItem(
+                        modifier = Modifier.animateItem(),
                         headlineContent = { Text(t.name) },
                         supportingContent = {
                             Text(
@@ -278,7 +279,7 @@ fun AppDetailScreen(pkg: String, resumeTick: Int, onBack: () -> Unit) {
             items(LIMIT_CHOICES, key = { it.first }) { (bytes, title) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable {
+                    modifier = Modifier.animateItem().fillMaxWidth().clickable {
                         reg.setLimit(pkg, bytes)
                         Guard.syncAsync(ctx)
                         tick++

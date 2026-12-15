@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -47,7 +48,7 @@ fun ReportCardBox(pkg: String, resumeTick: Int, changed: Int) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(pkg, resumeTick, changed, tick) { report = withContext(Dispatchers.IO) { ReportCards.load(ctx, pkg) } }
     val r = report ?: return
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Report card: ${r.grade.title}", style = MaterialTheme.typography.titleMedium, color = r.grade.color())
             r.bad.forEach { Text("✗ $it", style = MaterialTheme.typography.bodySmall) }
@@ -81,7 +82,7 @@ fun ContainCard(pkg: String, resumeTick: Int, onChanged: () -> Unit, say: (Strin
     }
     Card(
         colors = if (reason != null) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer) else CardDefaults.cardColors(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().enter().animateContentSize(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (reason != null) {
@@ -186,7 +187,7 @@ fun AutoProtectCard(resumeTick: Int) {
     var on by remember { mutableStateOf(com.securevault.app.apps.AutoProtect.enabled(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
     val events = remember(resumeTick, tick) { com.securevault.app.apps.AutoProtect.events(ctx) }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().enter().animateContentSize()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             SwitchRow(
                 "Auto-protect",

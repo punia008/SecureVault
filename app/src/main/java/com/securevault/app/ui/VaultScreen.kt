@@ -117,12 +117,13 @@ fun VaultScreen(
     val sel = selected
     if (showShield) {
         BackHandler { showShield = false }
-        ShieldScreen(onBack = { showShield = false })
+        SlideInPage("shield") { ShieldScreen(onBack = { showShield = false }) }
     } else if (sel != null) {
         BackHandler { selected = null }
-        AppDetailScreen(pkg = sel, resumeTick = resumeTick, onBack = { selected = null })
+        SlideInPage("app:$sel") { AppDetailScreen(pkg = sel, resumeTick = resumeTick, onBack = { selected = null }) }
     } else {
-        VaultHome(resumeTick = resumeTick, onOpenApp = { selected = it }, onOpenShield = { showShield = true })
+        // A new moment each time home comes back, so it builds up again.
+        EnterScope { VaultHome(resumeTick = resumeTick, onOpenApp = { selected = it }, onOpenShield = { showShield = true }) }
     }
 }
 
@@ -284,7 +285,7 @@ private fun VaultHome(resumeTick: Int, onOpenApp: (String) -> Unit, onOpenShield
                         overlineContent = grades[app.pkg]?.let { g -> { Text(g.title, color = g.color()) } },
                         supportingContent = { Text(statusLine(ctx, app, reg)) },
                         leadingContent = { AppIcon(app.pkg) },
-                        modifier = Modifier.clickable { onOpenApp(app.pkg) },
+                        modifier = Modifier.animateItem().clickable { onOpenApp(app.pkg) },
                     )
                 }
             }

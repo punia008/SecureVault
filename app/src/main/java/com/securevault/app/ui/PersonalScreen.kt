@@ -78,7 +78,7 @@ fun PersonalScreen(resumeTick: Int, openShield: Boolean = false, onOpenShieldHan
     }
     if (showShield) {
         BackHandler { showShield = false }
-        ShieldScreen(onBack = { showShield = false })
+        SlideInPage("shield") { ShieldScreen(onBack = { showShield = false }) }
         return
     }
 
@@ -110,6 +110,7 @@ fun PersonalScreen(resumeTick: Int, openShield: Boolean = false, onOpenShieldHan
         }
     }
 
+    EnterScope {
     Scaffold(topBar = { TopAppBar(title = { Text("Secure Vault") }) }) { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad).fillMaxSize(),
@@ -271,6 +272,7 @@ fun PersonalScreen(resumeTick: Int, openShield: Boolean = false, onOpenShieldHan
             )
         }
     }
+    }
 
     if (showPicker) {
         PersonalAppPicker(
@@ -305,7 +307,7 @@ private fun PersonalAppPicker(onDismiss: () -> Unit, onPick: (String, String) ->
                             headlineContent = { Text(app.label) },
                             supportingContent = { Text(if (app.isSystem) "Preinstalled app" else app.pkg) },
                             leadingContent = { AppIcon(app.pkg) },
-                            modifier = Modifier.clickable { onPick(app.pkg, app.label) },
+                            modifier = Modifier.animateItem().clickable { onPick(app.pkg, app.label) },
                         )
                     }
                 }

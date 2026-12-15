@@ -1,5 +1,6 @@
 package com.securevault.app.safe
 
+import com.securevault.app.ui.fadeInOnce
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfDocument
@@ -187,7 +188,7 @@ class SafeViewerActivity : ComponentActivity() {
                 } else {
                     Image(
                         b.asImageBitmap(), contentDescription = if (item.pages > 1) "Page ${n + 1}" else "Picture",
-                        modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxWidth().fadeInOnce(), contentScale = ContentScale.FillWidth,
                     )
                 }
             }
