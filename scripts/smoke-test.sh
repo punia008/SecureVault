@@ -85,14 +85,14 @@ paused_in_vault() { sh_ dumpsys package "$1" | grep -E "^ *User $VAULT:" | grep 
 # keyboards, only show up there, not in the old per-admin lines).
 policy_value() { printf '%s\n' "$DPM" | awk -v k="DefaultPolicyKey $1" 'index($0,k){f=1} f&&/Resolved Policy/{getline; print; exit}'; }
 
-# find_text "<text>" [exact]: scrolls down (up to 24 times; the vault screen is long) until an element whose text contains it
+# find_text "<text>" [exact]: scrolls down (up to 40 times; the vault screen is long) until an element whose text contains it
 # (any case) is on screen, and prints its centre. With "exact", the text must match exactly: use it
 # for buttons and rows whose words also appear in longer text ("Device check" is also in "This
 # phone failed the device check"). tap_text taps it.
 find_text() {
   local i xy h
   h="$(sh_ wm size | grep -oE '[0-9]+$' | tail -1)"; h="${h:-2400}"
-  for i in $(seq 0 24); do
+  for i in $(seq 0 40); do
     sh_ uiautomator dump /sdcard/sv-ui.xml >/dev/null
     "$ADB" exec-out cat /sdcard/sv-ui.xml > "$TMP/ui.xml" 2>/dev/null
     xy="$(python3 -I - "$1" "$TMP/ui.xml" "${2:-}" <<'PY'
@@ -528,6 +528,7 @@ for f in sv-bill.pdf sv-invoice.pdf; do
   "$ADB" exec-in run-as "$PKG" sh -c "mkdir -p cache/clean && cat > cache/clean/$f" < "$TMP/$f"
 done
 sv_file() { sh_ run-as "$PKG" ls cache/clean 2>/dev/null | grep -qx "$1" && echo "$1"; }
+wait_for 15 '[ -n "$(sv_file sv-bill.pdf)" ] && [ -n "$(sv_file sv-invoice.pdf)" ]' # adb exec-in can return before the copy lands
 BILL="$(sv_file sv-bill.pdf)"; FAKE="$(sv_file sv-invoice.pdf)"
 safe_open() {
   sh_ am start --user 0 -a android.intent.action.VIEW -t application/pdf \
@@ -553,17 +554,22 @@ else
   sh_ input keyevent KEYCODE_BACK >/dev/null
 fi
 
-# UPI guard: a "scan to receive your refund" payment link (the link check is off until the user turns it on).
-# (pm enable, unlike the app's own switch, has no "don't kill": Android stops the app a few seconds later.
-# Let that happen first, or it closes the check screen under the test.)
-sh_ pm enable --user 0 "$PKG/com.securevault.app.upi.UpiLinkGuard" >/dev/null
-wait_for 20 "sh_ cmd package resolve-activity --user 0 -a android.intent.action.VIEW -d upi://pay | grep -q UpiLinkGuard"; sleep 12
+# UPI guard: a "scan to receive your refund" payment link. The link check is off until the user turns
+# it on with the switch on the personal screen (the app's own switch, as a user would).
+upi_links_on() { sh_ pm query-activities --user 0 -a android.intent.action.VIEW -d upi://pay | grep -q UpiLinkGuard; }
+upi_switch() {
+  sh_ am start --user 0 -f 0x10008000 -n "$PKG/com.securevault.app.MainActivity" >/dev/null; sleep 3
+  tap_text "Check UPI payment links first" exact
+}
+if upi_switch && wait_for 10 upi_links_on; then ok "UPI guard: its switch makes it a choice for payment links"
+else bad "UPI guard: its switch makes it a choice for payment links" "$(sh_ pm query-activities --user 0 -a android.intent.action.VIEW -d upi://pay | grep -m1 -E 'name=|No activities')"; fi
 sh_ logcat -c >/dev/null
 UPI_START="$(sh_ "am start -W --user 0 -a android.intent.action.VIEW -d 'upi://pay?pa=9876543210@ybl&pn=Refund&am=4999&tn=receive%20refund'" | tr '\n' ' ')"; sleep 4
 check "UPI guard: a 'receive money' payment link is called a scam" "wait_for 20 \"on_screen 'STOP: likely a scam'\"" "am start: $UPI_START; alias: $(sh_ pm query-activities --user 0 -a android.intent.action.VIEW -d upi://pay | grep -m1 -E 'name=|No activities')"
 check "UPI guard: it says the money goes OUT" "sh_ logcat -d -s UpiCheck | grep -q 'DANGER: Paying this SENDS'"
 sh_ input keyevent KEYCODE_BACK >/dev/null
-sh_ pm disable --user 0 "$PKG/com.securevault.app.upi.UpiLinkGuard" >/dev/null
+upi_switch >/dev/null
+check "UPI guard: the switch turns it off again" "wait_for 10 '! upi_links_on'"
 
 echo "== Device check (key attestation, judged by the vault server)"
 # Only for builds made with -PverifierUrl=... -PverifierPublicKey=... and a server running (see server/README.md).

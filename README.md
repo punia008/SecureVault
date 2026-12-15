@@ -92,8 +92,8 @@ service and Data safety forms).
 On a **test** emulator or test phone (it installs a test app, sets a vault PIN and trips the alarm):
 
 ```bash
-scripts/smoke-test.sh               # full build: 123 checks (7 more with VERIFIER=1, the device check)
-FLAVOR=play scripts/smoke-test.sh   # Play build: 120 checks (7 more with VERIFIER=1)
+scripts/smoke-test.sh               # full build: 125 checks (7 more with VERIFIER=1, the device check)
+FLAVOR=play scripts/smoke-test.sh   # Play build: 122 checks (7 more with VERIFIER=1)
 ```
 
 It creates a vault with adb, then checks the vault rules, hostile input, the scanner, the Shield end to end
