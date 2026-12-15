@@ -55,7 +55,9 @@ diag() {
   sh_ dumpsys window windows | grep -E "Window #|mCurrentFocus|mFrame=|mInsetsSourceProvider|navigationBars" > "$d/windows.txt"
 }
 check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1" "${3:-}"; fi; }
-sh_()  { "$ADB" shell "$@" 2>/dev/null | tr -d '\r'; }
+# stdin from /dev/null: a device command that reads input (by a quoting slip) ends at once instead of
+# waiting forever and running the job into its time limit.
+sh_()  { "$ADB" shell "$@" </dev/null 2>/dev/null | tr -d '\r'; }
 wait_for() { # wait_for <seconds> <command>
   local t=0; while [ $t -lt "$1" ]; do eval "$2" >/dev/null 2>&1 && return 0; sleep 2; t=$((t+2)); done; return 1; }
 # Exit code of a command run on the device (sh_ alone only sees tr's exit code).
@@ -554,7 +556,7 @@ else
   check "safe opener: a real PDF opens as a clean copy" "wait_for 60 \"on_screen 'Clean copy'\""
   check "safe opener: it was drawn in an isolated process" "sh_ logcat -d -s SafeRender | grep -q 'isolated=true'"
   check "safe opener: only page pictures were kept" "sh_ logcat -d -s SafeOpen | grep -q 'Opened PDF safely (1 page'"
-  check "safe opener: the kept copy is encrypted" "sh_ run-as $PKG sh -c 'cat files/safe/*/page-0.sve' | head -c 4 | grep -q SVE1"
+  check "safe opener: the kept copy is encrypted" "sh_ \"run-as $PKG sh -c 'cat files/safe/*/page-0.sve'\" | head -c 4 | grep -q SVE1"
   check "safe opener: the viewer blocks screenshots" "sh_ dumpsys window windows | grep -A15 'SafeViewerActivity}' | grep -m1 ' fl=' | grep -q SECURE"
   sh_ input keyevent KEYCODE_BACK >/dev/null
 fi
