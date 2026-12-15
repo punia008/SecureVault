@@ -524,11 +524,15 @@ open(d + "/sv-invoice.pdf", "wb").write(z.getvalue())
 PY2
 # Handed over as content:// links, like a chat or mail app does. They come from the app's own file
 # provider (debug build: run-as can write its cache); the media index is slow or blind to adb copies.
+# (adb shell with the whole command as one string: exec-in drops the quotes and the copy waits forever.
+# A time limit too, so one stuck copy can't hang the whole run.)
+TIMEOUT="$(command -v timeout || command -v gtimeout || true)"
 for f in sv-bill.pdf sv-invoice.pdf; do
-  "$ADB" exec-in run-as "$PKG" sh -c "mkdir -p cache/clean && cat > cache/clean/$f" < "$TMP/$f"
+  ${TIMEOUT:+$TIMEOUT 30} "$ADB" shell "run-as $PKG sh -c 'mkdir -p cache/clean && cat > cache/clean/$f'" < "$TMP/$f" \
+    || echo "  (copying $f to the app timed out or failed)"
 done
 sv_file() { sh_ run-as "$PKG" ls cache/clean 2>/dev/null | grep -qx "$1" && echo "$1"; }
-wait_for 15 '[ -n "$(sv_file sv-bill.pdf)" ] && [ -n "$(sv_file sv-invoice.pdf)" ]' # adb exec-in can return before the copy lands
+wait_for 15 '[ -n "$(sv_file sv-bill.pdf)" ] && [ -n "$(sv_file sv-invoice.pdf)" ]' # the copy can land a moment later
 BILL="$(sv_file sv-bill.pdf)"; FAKE="$(sv_file sv-invoice.pdf)"
 safe_open() {
   sh_ am start --user 0 -a android.intent.action.VIEW -t application/pdf \
