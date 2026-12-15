@@ -43,6 +43,8 @@ android {
         buildConfigField("String", "VERIFIER_PUBLIC_KEY", "\"${prop("verifierPublicKey")}\"")
         // Optional: certificate pins for a custom domain ("sha256/...,sha256/..."). *.run.app is pinned to Google's CAs.
         buildConfigField("String", "VERIFIER_PINS", "\"${prop("verifierPins")}\"")
+        // Where "Report this AI answer" sends a report (Google Play asks for in-app reporting of AI answers).
+        buildConfigField("String", "AI_REPORT_EMAIL", "\"${prop("aiReportEmail")}\"")
         buildConfigField("long", "PLAY_CLOUD_PROJECT", "${prop("playCloudProject").ifEmpty { "0" }}L")
     }
 
@@ -123,6 +125,7 @@ dependencies {
     implementation(libs.play.integrity)
     implementation(libs.zxing.core) // reads QR codes from pictures (pixels from the sealed viewer)
     implementation(libs.play.code.scanner)
+    implementation(libs.mlkit.genai.prompt) // Gemini Nano: explains a scam in plain words, on phones that have it
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.json) // org.json is part of Android, but not of plain JVM unit tests

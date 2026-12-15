@@ -1,5 +1,6 @@
 package com.securevault.app.ui
 
+import com.securevault.app.ai.SiteAi
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import android.content.ActivityNotFoundException
@@ -69,7 +70,8 @@ class ShareCheckActivity : ComponentActivity() {
                         listsMissing = !have
                         results = withContext(Dispatchers.IO) {
                             val list = if (have) runCatching { BlocklistStore.load(this@ShareCheckActivity) }.getOrNull() else null
-                            links.map { LinkCheck.check(it, list?.let { l -> { h: String -> l.isBlocked(h) } }) }
+                            val ai = SiteAi.get(this@ShareCheckActivity)
+                            links.map { LinkCheck.check(it, list?.let { l -> { h: String -> l.isBlocked(h) } }, ai) }
                         }
                     }
                 }
@@ -108,7 +110,11 @@ class ShareCheckActivity : ComponentActivity() {
                                             },
                                         )
                                         res.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.enter()) }
+                                        AiSiteScore(res.ai)
                                     }
+                                }
+                                if (!r.isNullOrEmpty()) {
+                                    AiExplainCard(text, r.flatMap { res -> listOf("${res.host.ifEmpty { res.url }}: ${res.verdict.title}") + res.reasons })
                                 }
                                 if (r?.any { it.verdict == LinkCheck.Verdict.NO_KNOWN_PROBLEMS } == true) {
                                     Text(

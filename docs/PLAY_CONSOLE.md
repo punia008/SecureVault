@@ -77,6 +77,7 @@ What leaves the phone, and to whom (everything else stays on the phone):
 | Device check: hardware attestation (bootloader state, verified boot, app identity, security patch level) and a Play Integrity token | **Your** verifier server (`server/`), and Google for Play Integrity | To tell the user whether the phone is in a trusted state | Only if you build with a verifier URL. **Check:** likely "App info and performance / Device or other IDs" depending on Google's definitions. The server has no database (challenges are signed, not stored), but **Cloud Run keeps request logs** (time, IP address): set a short log retention and say so. |
 | Block lists | Downloaded from public list sites (jsDelivr / GitHub). Nothing about the user is sent. | Filtering | Not user data. |
 | QR codes scanned with the camera | Google's code scanner (Google Play services, ML Kit) decodes the picture on the phone. Google says its ML Kit APIs may send **diagnostic and usage data** to Google. | QR scanning | **Check** Google's ML Kit "Data disclosure" page and copy its answer into the form. The QR content itself stays on the phone. |
+| Gemini Nano explanations (phones that have it) | Runs on the phone through Android's AICore; the text is not sent. Google says ML Kit GenAI may send **diagnostic and usage data** (device and app identifiers, API use) to Google ([disclosure](https://developers.google.com/ml-kit/android-data-disclosure)). | Explaining a link or UPI check in plain words | **Check**: declare it like the QR scanner's ML Kit data (collected by a Google SDK, diagnostics). |
 | A file's SHA-256 fingerprint | VirusTotal, **only** if the user taps "Check online" and confirms; it opens in the user's browser | To see whether virus scanners know the file | User-started, in the browser, not sent by the app. **Check** whether Google counts this; probably not collected. |
 
 **Stays on the phone, never sent:** the installed-app list, the scanner's ratings, network activity
@@ -89,6 +90,19 @@ phone), UPI checks, scam-alarm signals and the family helper's name and number.
   uninstall). The verifier stores no device data; only Cloud Run's request logs, which expire.
 - **No ads, no analytics, no crash reporting SDKs** are in the app. **Check** before each release that
   this is still true (look at `app/build.gradle.kts` dependencies).
+
+## 5b. AI features
+
+- **Play's AI-Generated Content policy** asks apps that generate content with AI to let users report or
+  flag it inside the app. Every Gemini Nano answer has **Report answer**: it hides the answer and keeps
+  it on the phone. Build with `-PaiReportEmail=you@example.com` to also open an email to you with the
+  answer; do that before release so the reports reach you.
+- **ML Kit GenAI terms** (https://developers.google.com/ml-kit/genai-terms): production use is allowed;
+  users must be 18 or older (set the app's target age to 18+ in the content rating / target audience
+  form), no medical use, follow Google's Generative AI Prohibited Use Policy.
+- **Store listing:** say "on-device AI" only for what it is: "an on-device machine-learning model rates
+  links, and on supported phones Google's Gemini Nano explains scams in plain words". Don't promise it
+  catches every scam (it doesn't; see ml/README.md for the numbers).
 
 ## 6. Deception: explain the traps and decoys up front
 

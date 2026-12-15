@@ -125,4 +125,21 @@ class MotionScreenshotTest {
         InfoCard("UPI QR check", "See who gets the money before you pay.")
         InfoCard("Screen-share scam alarm", "Warns you if someone may be watching your screen.")
     }
+
+    @Test
+    fun aiCards() = shot("ai_cards", 1500) {
+        Text("sbi-kyc-update.xyz", style = MaterialTheme.typography.titleSmall)
+        Text("Dangerous: don't open it", color = MaterialTheme.colorScheme.error)
+        AiSiteScore(com.securevault.app.ai.SiteAi.Rating(0.998f, popular = false))
+        Text("kirana-store.in", style = MaterialTheme.typography.titleSmall)
+        AiSiteScore(com.securevault.app.ai.SiteAi.Rating(0.62f, popular = false))
+        Text("swiggy.com", style = MaterialTheme.typography.titleSmall)
+        AiSiteScore(com.securevault.app.ai.SiteAi.Rating(0.02f, popular = false))
+        Text("amazon.in", style = MaterialTheme.typography.titleSmall)
+        AiSiteScore(com.securevault.app.ai.SiteAi.Rating(0.99f, popular = true))
+        // Layout only: on a real phone this text is written live by Gemini Nano.
+        AiFrame(working = false) {
+            Text("This link pretends to be SBI but is not their website. Don't open it or type any details. If you are worried about your account, call the number on the back of your card.")
+        }
+    }
 }

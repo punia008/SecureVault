@@ -15,7 +15,14 @@ object LinkCheck {
         NO_KNOWN_PROBLEMS("No known problems"),
     }
 
-    data class Result(val url: String, val host: String, val verdict: Verdict, val reasons: List<String>)
+    data class Result(
+        val url: String,
+        val host: String,
+        val verdict: Verdict,
+        val reasons: List<String>,
+        /** What the on-device AI said about the site name (null: not run, or the name is a brand's real site). */
+        val ai: com.securevault.app.ai.SiteAi.Rating? = null,
+    )
 
     private val URL_RE = Regex("""(?i)\b((?:https?://|www\.)[^\s<>"'`]+)""")
 
@@ -60,8 +67,15 @@ object LinkCheck {
 
     private fun isUnder(host: String, domain: String) = host == domain || host.endsWith(".$domain")
 
-    /** [blocked]: true if the Shield's lists block the host (null when no lists are downloaded). */
-    fun check(url: String, blocked: ((String) -> Boolean)?): Result {
+    /**
+     * [blocked]: true if the Shield's lists block the host (null when no lists are downloaded).
+     * [ai]: the on-device AI site model (SiteAi), or null.
+     */
+    fun check(
+        url: String,
+        blocked: ((String) -> Boolean)?,
+        ai: ((String) -> com.securevault.app.ai.SiteAi.Rating)? = null,
+    ): Result {
         val host = hostOf(url) ?: return Result(url, "", Verdict.SUSPICIOUS, listOf("This doesn't look like a normal web link"))
         val danger = mutableListOf<String>()
         val warn = mutableListOf<String>()
@@ -78,6 +92,10 @@ object LinkCheck {
         SCAM_WORDS.firstOrNull { it in words }?.let { warn += "It uses a word scam links use (\"$it\")" }
         // A brand at the start of a part of the name ("sbi-kyc", "sbikyc"), not inside a word ("lesbian").
         val parts = host.split('.', '-')
+        val brandsRealSite = BRANDS.values.any { real -> real.any { isUnder(host, it) } }
+        // The AI reads only the name; on a brand's own site, or a short link, it has nothing useful to say.
+        val rating = if (ai == null || brandsRealSite || host in SHORTENERS) null else runCatching { ai(host) }.getOrNull()
+        if (rating?.flagged == true) warn += "Our on-device AI says this site name looks like a scam site (${rating.percent}% sure)"
         for ((brand, real) in BRANDS) {
             if (parts.any { it.startsWith(brand) } && real.none { isUnder(host, it) }) {
                 danger += "It pretends to be ${brand.uppercase()}, but it isn't their real website"
@@ -92,6 +110,6 @@ object LinkCheck {
             warn.isNotEmpty() -> Verdict.SUSPICIOUS
             else -> Verdict.NO_KNOWN_PROBLEMS
         }
-        return Result(url, host, verdict, danger + warn)
+        return Result(url, host, verdict, danger + warn, rating)
     }
 }

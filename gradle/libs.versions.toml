@@ -1,4 +1,5 @@
 [versions]
+genaiPrompt = "1.0.0" # Gemini Nano on the phone (ML Kit GenAI Prompt API)
 agp = "9.2.1"
 kotlin = "2.3.21"
 composeBom = "2026.02.01"
@@ -16,6 +17,7 @@ zxing = "3.5.4"
 codeScanner = "16.1.0"
 
 [libraries]
+mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "genaiPrompt" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

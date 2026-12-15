@@ -455,7 +455,7 @@ EOF
   vault_home
   if tap_text "Test my protection" exact; then ok "self-test: starts from the vault screen"; else bad "self-test: starts from the vault screen"; fi
   check "self-test: finishes" "wait_for 120 \"sh_ logcat -d -s SelfTest | grep -q Finished\""
-  for t in "Vault Shield is running" "A test scam site is blocked" "The file viewer is sealed off" "Stored files are encrypted"; do
+  for t in "Vault Shield is running" "A test scam site is blocked" "The file viewer is sealed off" "Stored files are encrypted" "On-device AI spots a fake bank site"; do
     check "self-test (vault): $t" "sh_ logcat -d -s SelfTest | grep -qF 'PASS $t'" "$(sh_ logcat -d -s SelfTest | grep -F "$t" | tail -1)"
   done
   on_screen "Done" && tap_text Done exact >/dev/null
@@ -465,6 +465,7 @@ EOF
   sh_ am start --user 0 -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://sbi-kyc-update.xyz/login" \
     -n "$PKG/com.securevault.app.ui.ShareCheckActivity" >/dev/null; sleep 3
   check "link check: a fake bank link is called dangerous" "find_text 'Dangerous'"
+  check "link check: the on-device AI rates the site" "find_text 'Name looks like a scam site'"
   sh_ input keyevent KEYCODE_BACK >/dev/null
   check "open in vault: the personal side forwards it into the vault" \
     "sh_ cmd package resolve-activity --user 0 -a $PKG.action.OPEN_IN_VAULT -c android.intent.category.DEFAULT | grep -q ForwardIntentToManagedProfile"

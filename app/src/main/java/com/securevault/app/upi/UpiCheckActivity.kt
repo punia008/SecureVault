@@ -1,5 +1,8 @@
 package com.securevault.app.upi
 
+import com.securevault.app.ui.AiSiteScore
+import com.securevault.app.ui.AiExplainCard
+import com.securevault.app.ai.SiteAi
 import com.securevault.app.ui.shakeOnce
 import com.securevault.app.ui.enter
 import com.securevault.app.ui.EnterScope
@@ -172,6 +175,16 @@ class UpiCheckActivity : ComponentActivity() {
                                 }
                                 Text(v.headline, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
                                 v.points.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().enter()) }
+                                AiExplainCard(
+                                    buildString {
+                                        append("A UPI payment QR code. Paying it sends ")
+                                        append(s.request.amount?.let { "Rs " + UpiCheck.rupees(it) } ?: "money (amount not fixed)")
+                                        append(" to ").append(s.request.payeeName ?: "an unnamed payee")
+                                        s.request.payeeAddress?.let { append(" (UPI ID ").append(it).append(")") }
+                                        s.request.note?.let { append(". Note on the payment: ").append(it) }
+                                    },
+                                    listOf(v.headline) + v.points,
+                                )
                                 Button(modifier = Modifier.fillMaxWidth(), onClick = { finish() }) { Text(getString(com.securevault.app.R.string.warn_upi_dont_pay)) }
                                 OutlinedButton(
                                     modifier = Modifier.fillMaxWidth(),
@@ -194,6 +207,8 @@ class UpiCheckActivity : ComponentActivity() {
                                 Text(r.url, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                                 Text(r.verdict.title, style = MaterialTheme.typography.titleMedium)
                                 r.reasons.forEach { Text("• $it", modifier = Modifier.fillMaxWidth().enter()) }
+                                AiSiteScore(r.ai)
+                                AiExplainCard(r.url, listOf(r.verdict.title) + r.reasons)
                                 Text(
                                     "Never type your PIN, OTP or card number on a site you reached from a QR code.",
                                     style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
@@ -223,7 +238,7 @@ class UpiCheckActivity : ComponentActivity() {
         val link = LinkCheck.extractLinks(raw).firstOrNull()
         if (link != null) {
             val list = runCatching { com.securevault.app.net.BlocklistStore.load(this) }.getOrNull()
-            return Step.Link(LinkCheck.check(link, list?.let { l -> { h: String -> l.isBlocked(h) } }))
+            return Step.Link(LinkCheck.check(link, list?.let { l -> { h: String -> l.isBlocked(h) } }, SiteAi.get(this)))
         }
         return Step.Other(raw)
     }

@@ -91,6 +91,23 @@ object SelfTest {
                     }.getOrElse { Outcome(false, "The phone's key store didn't work (${it.javaClass.simpleName}).") }
                 }
             },
+            Check("On-device AI spots a fake bank site") { c ->
+                val ai = withContext(Dispatchers.IO) { com.securevault.app.ai.SiteAi.get(c) }
+                    ?: return@Check Outcome(false, "The AI model didn't load.")
+                val fake = ai("sbi-kyc-update.xyz")
+                val real = ai("amazon.in")
+                val nano = when (com.securevault.app.ai.AiExplainer.status()) {
+                    com.securevault.app.ai.AiExplainer.Status.READY -> " Gemini Nano is ready to explain scams in plain words."
+                    com.securevault.app.ai.AiExplainer.Status.DOWNLOADABLE, com.securevault.app.ai.AiExplainer.Status.DOWNLOADING ->
+                        " This phone can also get Gemini Nano (offered on a link check)."
+                    else -> ""
+                }
+                if (fake.flagged && !real.flagged) {
+                    Outcome(true, "It rated a made-up fake SBI site ${fake.percent}% scam-like and left a real shop alone, on this phone.$nano")
+                } else {
+                    Outcome(false, "The AI model gave an unexpected answer (${fake.percent}%).")
+                }
+            },
             Check(if (vault) "The vault has a PIN" else "Screen lock is set") { c ->
                 val secure = c.getSystemService(KeyguardManager::class.java).isDeviceSecure
                 if (secure) Outcome(true, "Someone who picks up your phone can't open it.") else Outcome(false, "Set a PIN, pattern or password.")

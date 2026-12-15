@@ -1,0 +1,7 @@
+host model: 271467 training rows (144606 scam), 37445 test rows (15394 scam)
+threshold 0.50: catches 82.8% of scams, wrongly flags 7.47% of normal ones, precision 88.6%
+threshold 0.70: catches 76.0% of scams, wrongly flags 3.01% of normal ones, precision 94.6%
+threshold 0.80: catches 71.4% of scams, wrongly flags 1.48% of normal ones, precision 97.1%
+threshold 0.90: catches 64.6% of scams, wrongly flags 0.61% of normal ones, precision 98.7%
+threshold 0.95: catches 58.3% of scams, wrongly flags 0.24% of normal ones, precision 99.4%
+largest score change from 16-bit storage (2000 test rows): 0.0001

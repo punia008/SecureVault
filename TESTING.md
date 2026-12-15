@@ -16,8 +16,8 @@ Run these from the `SecureVault` folder.
 ./gradlew testFullDebugUnitTest --tests '*ScreenshotTest*' -PrecordScreenshots   # renders the device check and animation screens to app/build/outputs/roborazzi (first run downloads ~300 MB)
 ./gradlew lintPlayRelease lintFullRelease               # static checks (0 errors expected)
 ./gradlew assemblePlayDebug assembleFullDebug assemblePlayRelease assembleFullRelease
-scripts/smoke-test.sh                  # TEST emulator: full build, 125 checks, about 20 minutes
-FLAVOR=play scripts/smoke-test.sh      # Play build, 122 checks
+scripts/smoke-test.sh                  # TEST emulator: full build, 127 checks, about 20 minutes
+FLAVOR=play scripts/smoke-test.sh      # Play build, 124 checks
 # add VERIFIER=1 VERIFIER_LOG=<server log> for the device check: 7 more checks
 ```
 
@@ -425,6 +425,20 @@ adb: `adb logcat -s TrapStore TrapAlarm Quarantine`. The smoke test makes the te
 |---|---|
 | 1. Add the **Shield** tile, tap it | Phone Shield turns on (first time: the app opens for Android's VPN question); subtitle "N blocked today" |
 | 2. Add the widget | Shield status and counts; **Scan QR** opens the scanner |
+
+### F36. On-device AI
+
+| Step | Expected |
+|---|---|
+| 1. Share the text `https://indiapost-delivery-fee.com/pay` to SecureVault (*Is this link safe?*) | Purple **On-device AI** pill, red bar: "Name looks like a scam site · 99%"; a reason "Our on-device AI says this site name looks like a scam site" |
+| 2. Share `https://www.amazon.in/` | "Well-known site: the AI skips it"; *No known problems* |
+| 3. Test my protection | "On-device AI spots a fake bank site" passes |
+| 4. On a Pixel 9+ / Galaxy S25+ (Gemini Nano): repeat step 1 | An **AI explains** card; "The AI is reading it...", then the answer appears word by word; "AI can be wrong" and **Report answer** below it. On first use the phone may offer **Get the on-device AI** (a one-time download by Android) |
+| 5. Tap **Report answer** | The answer is hidden: "Reported, thank you" |
+| 6. Same on a phone without Gemini Nano (or the emulator) | No AI explains card at all; the score bar still shows |
+
+`SiteAiTest` checks that the app scores site names exactly like the Python trainer (`ml/`). Gemini Nano
+can't run on the emulator, so steps 4 and 5 need a real supported phone.
 
 ---
 
